@@ -6,14 +6,25 @@ fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 mkdir -p "$fixture/source" "$fixture/network" "$fixture/api" "$fixture/defaults"
 cp ./*.tf "$fixture/source/"
-cp -R .boilerplate "$fixture/source/"
+cp -R .boilerplate tests "$fixture/source/"
 git -C "$fixture/source" init -q
 git -C "$fixture/source" add .
 git -C "$fixture/source" -c user.name=Fixture -c user.email=fixture@example.com \
   -c commit.gpgsign=false commit -qm fixture
 
 # The dependency stores only outputs in local state, without AWS providers.
-touch "$fixture/network/terragrunt.hcl" "$fixture/root.hcl"
+touch "$fixture/network/terragrunt.hcl"
+cat > "$fixture/root.hcl" <<'HCL'
+generate "provider" {
+  path      = "provider.tf"
+  if_exists = "overwrite_terragrunt"
+  contents  = <<EOF
+provider "aws" {
+  region = "us-east-1"
+}
+EOF
+}
+HCL
 cat > "$fixture/network/main.tf" <<'HCL'
 output "vpc_id"          { value = "vpc-01111111111111111" }
 output "private_subnets" { value = ["subnet-01111111111111111"] }
@@ -34,6 +45,10 @@ echo 'spoke: "001"' > "$fixture/spoke-inputs.yaml"
 cd "$fixture/defaults"
 terragrunt scaffold --no-hooks --non-interactive --root-file-name root.hcl \
   "git::file://$fixture/source//.?ref=HEAD"
+
+# Deployment init loads the shipped tests alongside the generated AWS providers.
+terragrunt init --non-interactive -backend=false -input=false
+terragrunt validate --non-interactive
 
 # The starter exposes the preferred group and preserves the original domain.
 if ! grep -q '^api_gateway:' inputs.yaml || grep -Eq '^(domain_zone|apigw_domains):' inputs.yaml; then

@@ -169,6 +169,32 @@ run "multiple_named_links" {
   }
 }
 
+run "existing_and_generated_security_groups_in_one_plan" {
+  command = plan
+
+  variables {
+    vpc_links_v2 = {
+      existing = {
+        subnet_ids         = ["subnet-01111111111111111"]
+        security_group_ids = ["sg-01111111111111111", "sg-02222222222222222"]
+      }
+      generated = {
+        subnet_ids = ["subnet-02222222222222222"]
+      }
+    }
+  }
+
+  assert {
+    condition = (
+      keys(output.apigw_vpc_links_v2) == keys(var.vpc_links_v2) &&
+      toset(keys(aws_security_group.named_link)) == toset(["generated"]) &&
+      output.apigw_vpc_links_v2["existing"].security_group_ids == toset(var.vpc_links_v2["existing"].security_group_ids) &&
+      output.apigw_vpc_links_v2["generated"].security_group_ids == toset([aws_security_group.named_link["generated"].id])
+    )
+    error_message = "Only the link without supplied groups should receive a generated security group."
+  }
+}
+
 run "named_link_resolves_groups_in_its_vpc" {
   command = plan
 
