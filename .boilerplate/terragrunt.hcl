@@ -3,16 +3,6 @@ locals {
   spoke_vars  = yamldecode(file(find_in_parent_folders("spoke-inputs.yaml")))
   env_vars    = yamldecode(file(find_in_parent_folders("env-inputs.yaml")))
   global_vars = yamldecode(file(find_in_parent_folders("global-inputs.yaml")))
-  {{- if .vpc_link_v2_enabled }}
-
-  vpc_links_v2 = try(local.local_vars.api_gateway.vpc_links_v2, local.local_vars.vpc_links_v2, {})
-  dependency_vpc_link = try(
-    local.vpc_links_v2[{{ .vpc_linksv2_name | replace "${" "$${" | replace "%{" "%%{" | toJson }}],
-    local.local_vars.api_gateway.vpc_link_v2,
-    local.local_vars.vpc_link_v2,
-    {}
-  )
-  {{- end }}
 
   local_tags  = jsondecode(file("./local-tags.json"))
   spoke_tags  = jsondecode(file(find_in_parent_folders("spoke-tags.json")))
@@ -54,7 +44,7 @@ dependency "vpc_link_nlb" {
 {{ end }}
 {{ if .vpc_link_v2_enabled }}
 dependency "vpc" {
-  config_path                             = {{ .vpc_link_v2_path | replace "${" "$${" | replace "%{" "%%{" | toJson }}
+  config_path                             = "{{ .vpc_link_v2_path }}"
   mock_outputs_allowed_terraform_commands = ["validate", "destroy"]
   mock_outputs = {
     vpc_id = "vpc-0123456789abcdef0"
