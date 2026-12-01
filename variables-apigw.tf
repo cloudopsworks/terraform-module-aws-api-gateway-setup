@@ -207,6 +207,15 @@ variable "cloudwatch_role_enabled" {
 }
 
 # cross_account_acm: false # (Optional) Validate the ACM certificate against the Route53 zone reached through the aws.cross_account provider. Default: false
+#
+## Cross-account certificate validation
+# Terragrunt always generates provider.l.tf because the module requires the aws.cross_account alias.
+#
+# cross_account: # (Optional) Top-level Terragrunt settings for the ACM validation provider.
+#   enabled: false # (Optional) Use the cross-account provider for Route 53 validation. Takes precedence over cross_account_acm. Default: false
+#   alias: "cross_account" # (Optional) Provider alias emitted into provider.l.tf. Keep the module's required alias. Default: "cross_account"
+#   region: "us-east-1" # (Optional) Provider Region. Defaults to global-inputs.yaml default.region.
+#   sts_role_arn: "arn:aws:iam::123456789012:role/terraform-access-role" # (Optional) Role assumed for cross-account Route 53 validation. Defaults to global-inputs.yaml default.sts_role_arn.
 variable "cross_account_acm" {
   description = "(Optional) Validate the ACM certificate through Route 53 using the aws.cross_account provider alias. Default: false"
   type        = bool

@@ -43,8 +43,21 @@ fi
 terragrunt render --json --non-interactive | jq -e '
   .inputs |
   .domain_zone == "example.com" and
+  .cross_account_acm == false and
   has("security_policy") and .security_policy == null and
   (.apigw_domains | length == 1 and .[0].domain_name == "api" and (.[0].version // 1) == 1)'
+
+# Enable the cross-account example directly from the generated starter.
+sed -n '/^# cross_account:/,/^$/ { s/^\( *\)# /\1/p; }' inputs.yaml |
+  sed 's/^  enabled: false/  enabled: true/' > cross-account-example.yaml
+cat cross-account-example.yaml >> inputs.yaml
+terragrunt render --json --non-interactive | jq -e '
+  .locals.local_vars.cross_account as $settings |
+  ($settings | keys == ["alias", "enabled", "region", "sts_role_arn"]) and
+  $settings.enabled and .inputs.cross_account_acm and
+  (.generate.provider_l.contents |
+    contains("\"\($settings.alias)\"") and contains("\"\($settings.region)\"") and
+    contains("\"\($settings.sts_role_arn)\""))'
 
 # The flat layout remains valid for existing units.
 cat > inputs.yaml <<'YAML'

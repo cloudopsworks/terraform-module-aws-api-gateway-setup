@@ -305,13 +305,12 @@ api_gateway: # (Optional) Preferred Terragrunt layout for API Gateway settings.
 # All three dependency flags default to false.
 #
 
-## Cross-account certificate validation
-# The optional cross_account map in inputs.yaml configures the generated
-# aws.cross_account provider. Its enabled flag takes precedence over
-# cross_account_acm. Keep alias set to "cross_account". When region or
-# sts_role_arn is omitted, the scaffold uses the corresponding default
-# from global-inputs.yaml.
-#
+# Special case: cross-account provider settings used by terragrunt.hcl when cross_account_acm = true.
+# cross_account:
+#   enabled: false               # (Optional) Generate and use cross-account provider settings. Default: false
+#   alias: "cross_account"       # (Optional) AWS provider alias emitted into provider.l.tf. Default: "cross_account"
+#   region: "us-east-1"          # (Optional) Region for the generated cross-account provider. Defaults to global-inputs.yaml default.region.
+#   sts_role_arn: "arn:aws:iam::123456789012:role/terraform-access-role" # (Optional) Role assumed for cross-account Route53/ACM operations.
 ```
 
 ### Generated `terragrunt.hcl`
