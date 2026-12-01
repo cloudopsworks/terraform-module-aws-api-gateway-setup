@@ -55,6 +55,32 @@ output "apigw_http_vpc_link_id" {
   value       = length(var.http_vpc_link) > 0 ? aws_apigatewayv2_vpc_link.vpc_link[0].id : null
 }
 
+output "apigw_vpc_links_v2" {
+  description = "Named VPC links V2 for REST and HTTP APIs, keyed by configured link name with ID and name for each link."
+  value = {
+    for key, link in aws_apigatewayv2_vpc_link.named : key => {
+      id   = link.id
+      name = link.name
+    }
+  }
+}
+
+output "portal_products" {
+  description = "API Portal products keyed by configured product key, with the product ID, product ARN, and optional RAM share ARN."
+  value = {
+    for key, product in awscc_apiportal_product.portal_product : key => {
+      id            = product.product_id
+      arn           = product.product_arn
+      ram_share_arn = try(aws_ram_resource_share.portal_product[key].arn, null)
+    }
+  }
+}
+
+output "portal_organization_discovery_arn" {
+  description = "ARN of the regional API Portal organization discovery configuration, or null when omitted."
+  value       = one(aws_cloudcontrolapi_resource.portal_organization_discovery[*].id)
+}
+
 output "client_certificates" {
   description = "API Gateway client certificates keyed by identifier, with ARN, creation and expiration dates, and PEM-encoded public certificate"
   value = {

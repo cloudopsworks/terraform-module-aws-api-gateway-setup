@@ -67,3 +67,12 @@ resource "aws_security_group_rule" "apigw_http_443" {
   type              = "ingress"
   cidr_blocks       = [data.aws_vpc.apigw_http_vpc[0].cidr_block]
 }
+
+resource "aws_apigatewayv2_vpc_link" "named" {
+  for_each = var.vpc_links_v2
+
+  name               = each.key
+  subnet_ids         = each.value.subnet_ids
+  security_group_ids = each.value.security_group_ids
+  tags               = merge({ Name = each.key }, local.all_tags)
+}

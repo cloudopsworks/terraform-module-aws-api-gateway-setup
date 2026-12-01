@@ -18,5 +18,9 @@ terraform {
         aws.cross_account
       ]
     }
+    awscc = {
+      source  = "hashicorp/awscc"
+      version = "~> 1.111"
+    }
   }
 }

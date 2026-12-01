@@ -16,13 +16,16 @@ apigw_domains:
     #  truststore_uri: "s3://shared-bucket/truststores/api.pem" # (Required when mutual_tls is set) S3 URI containing the trust store bundle.
     #  truststore_version: "1"  # (Optional) S3 object version of the trust store file. Requires bucket versioning. Default: latest object
 
-#api_gateway:                   # (Optional) Grouped input layout supported by terragrunt.hcl for API Gateway-specific values. Top-level keys above remain supported.
-#  zone: "example.com"          # (Optional) Alternative source for domain_zone. Default: domain_zone
-#  domains:                     # (Optional) Alternative source for apigw_domains. Default: apigw_domains
-#    - domain_name: "api"       # (Required when declaring a domain) Same structure as apigw_domains entries above.
-#      version: 1               # (Optional) API Gateway custom domain version. Valid values: 1 or 2. Default: 1
-#  rest_vpc_link_arn: ""        # (Optional) Alternative source for rest_vpc_link_arn. Default: rest_vpc_link_arn
-#  http_vpc_link: {}            # (Optional) Alternative source for http_vpc_link. Default: http_vpc_link
+# api_gateway:                   # (Optional) Grouped input layout supported by terragrunt.hcl for API Gateway-specific values. Top-level keys above remain supported.
+  # zone: "example.com"          # (Optional) Alternative source for domain_zone. Default: domain_zone
+  # domains:                     # (Optional) Alternative source for apigw_domains. Default: apigw_domains
+    # - domain_name: "api"       # (Required when declaring a domain) Same structure as apigw_domains entries above.
+      # version: 1               # (Optional) API Gateway custom domain version. Valid values: 1 or 2. Default: 1
+  # rest_vpc_link_arn: ""        # (Optional) Alternative source for rest_vpc_link_arn. Default: rest_vpc_link_arn
+  # http_vpc_link: {}            # (Optional) Alternative source for http_vpc_link. Default: http_vpc_link
+  # vpc_links_v2: {}            # (Optional) Named V2 links. Overrides the top-level map when set.
+  # portal_products: {}         # (Optional) Products and RAM sharing. Overrides the top-level map when set.
+  # portal_organization: {}     # (Optional) Delegation, organization RAM sharing and discovery. Overrides the top-level object when set.
 
 #acm_certificate_arn: ""        # (Optional) Shared ACM certificate ARN for domains without a per-domain certificate. Leave empty to let the module ACM helper create one when needed. Default: ""
 #endpoint_config_types:         # (Optional) Default endpoint types. Valid values: "REGIONAL", "EDGE". A version 1 domain receives a regional certificate while this list contains "REGIONAL", so remove it to use "EDGE" domains. Default: ["REGIONAL"]
@@ -36,6 +39,12 @@ apigw_domains:
 #  security_group_ids:          # (Optional) Additional security groups for the VPC Link. The module always attaches its own. Default: []
 #    - "sg-0123456789abcdef0"
 #  vpc_id: "vpc-0123456789abcdef0" # (Required when http_vpc_link is set) VPC that owns the subnets. Hosts the security group the module creates.
+# vpc_links_v2:                 # (Optional) Named VPC links V2 for REST and HTTP APIs. Default: {}
+  # orders:                     # (Required per link) Stable key used as the AWS link name.
+    # subnet_ids:               # (Required) Subnets in the VPC where API Gateway creates network interfaces.
+      # - "subnet-0123456789abcdef0"
+    # security_group_ids:       # (Required) Existing security groups in the same VPC to attach to the link.
+      # - "sg-0123456789abcdef0"
 #cloudwatch_role_enabled: true  # (Optional) Create the API Gateway account CloudWatch logging role. Default: true
 #cross_account_acm: false       # (Optional) Enable cross-account ACM/Route53 handling. terragrunt.hcl also derives this from cross_account.enabled when present. Default: false
 #alerts:                        # (Optional) Alert settings forwarded to the ACM helper module. Default: {}
@@ -49,6 +58,42 @@ apigw_domains:
 #    description: "Default API key for downstream usage plans" # (Required) Human-friendly API key description.
 #    #enabled: true             # (Optional) Set to false to create the key disabled. Default: true
 #    #value: ""                 # (Optional) Alphanumeric API key value, 20 to 128 characters. Leave unset to let AWS generate it. Default: null
+
+# portal_products: # (Optional) AWS API Portal products by stable key. Default: {}
+  # orders: # (Required per product) Stable Terraform key.
+    # display_name: "Orders APIs" # (Required) Product display name, up to 255 characters.
+    # description: "Order management endpoints" # (Optional) Description, up to 1024 characters. Default: null
+    # membership: # (Optional) Manage the complete set of associated APIs. Default: null
+      # managed_api_ids: # (Required) Nonempty set of promoted API Portal managed API IDs.
+        # - "a1b2c3d4e5"
+    # ram_share: # (Optional) Share this product via AWS RAM. Default: null
+      # name: "orders-api-product" # (Optional) RAM resource share name. Default: product key.
+      # principals: # (Required) Stable principal key to AWS account ID, organization ARN, or OU ARN.
+        # portal_account: "123456789012"
+      # allow_external_principals: false # (Optional) Allow principals outside the organization. Default: false
+
+# portal_organization: # (Optional) Organization-wide API Portal settings. Default: {}
+  # delegated_administrator_account_ids: # (Optional) Member accounts registered as API Portal administrators from the management account. Default: []
+    # - "123456789012"
+  # enable_ram_sharing: true # (Optional) Manage the organization-wide RAM sharing setting from the management account. Default: false
+  # discovery: # (Optional) Regional organization discovery configuration. Default: null
+    # sources: # (Required when discovery is set) Valid values: API_GATEWAY, ELB, CLOUDFRONT. CloudFront requires us-east-1.
+      # - API_GATEWAY
+    # features: # (Optional) Discovery features. Valid value: AI_DISCOVERY. Default: []
+      # - AI_DISCOVERY
+    # manage_enablement: true # (Optional) Manage the separate discovery start and stop resource. Configuring sources may start discovery on its own. Default: false
+    # include: # (Optional) Include only matching accounts or OUs. Choose include or exclude. Default: null
+      # organizational_unit_ids: # (Optional) Organizational unit IDs to include. Default: []
+        # - "ou-abcd-12345678"
+      # account_ids: # (Optional) AWS account IDs to include. Default: []
+        # - "123456789012"
+    # exclude: # (Optional) Exclude matching accounts, OUs or resources. Choose include or exclude. Default: null
+      # organizational_unit_ids: # (Optional) Organizational unit IDs to exclude. Default: []
+        # - "ou-abcd-87654321"
+      # account_ids: # (Optional) AWS account IDs to exclude. Default: []
+        # - "210987654321"
+      # resource_arns: # (Optional) Elastic Load Balancing and CloudFront resource ARNs to exclude. Default: []
+        # - "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/internal/0123456789abcdef"
 
 # Special case: scaffold an ACM dependency and source acm_certificate_arn from it instead of inputs.yaml.
 # acm_enabled and acm_path are read by terragrunt scaffold through --var, not from this file.

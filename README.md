@@ -15,8 +15,9 @@
 AWS API Gateway Terraform module focused on custom domain setup and supporting
 account resources for REST API (v1) and HTTP API (v2) deployments. It handles
 API Gateway domain names, optional ACM certificate bootstrapping, optional client
-certificates and API keys, CloudWatch account logging setup, and VPC Link-related
-inputs used by downstream API Gateway stacks.
+certificates and API keys, CloudWatch account logging, and shared VPC links for
+downstream API stacks. Platform teams can also manage API Portal products,
+cross-account product sharing, and organization discovery.
 
 
 ---
@@ -59,6 +60,9 @@ way to standardize API Gateway domain configuration:
 - **Mutual TLS for HTTP APIs** through per-domain trust store configuration.
 - **CloudWatch account logging enablement**, API Gateway client certificates, and
   API key creation for stacks that need these supporting resources.
+- **Named VPC links V2** selectable by REST and HTTP API stacks.
+- **API Portal products and organization settings** for teams that own product
+  membership, AWS RAM shares, delegated administration, or regional discovery.
 - **Scaffold-friendly deployment assets** via `.boilerplate/terragrunt.hcl`,
   `.boilerplate/inputs.yaml`, and `.boilerplate/local-tags.json`.
 
@@ -118,13 +122,16 @@ apigw_domains:
     #  truststore_uri: "s3://shared-bucket/truststores/api.pem" # (Required when mutual_tls is set) S3 URI containing the trust store bundle.
     #  truststore_version: "1"  # (Optional) S3 object version of the trust store file. Requires bucket versioning. Default: latest object
 
-#api_gateway:                   # (Optional) Grouped input layout supported by terragrunt.hcl for API Gateway-specific values. Top-level keys above remain supported.
-#  zone: "example.com"          # (Optional) Alternative source for domain_zone. Default: domain_zone
-#  domains:                     # (Optional) Alternative source for apigw_domains. Default: apigw_domains
-#    - domain_name: "api"       # (Required when declaring a domain) Same structure as apigw_domains entries above.
-#      version: 1               # (Optional) API Gateway custom domain version. Valid values: 1 or 2. Default: 1
-#  rest_vpc_link_arn: ""        # (Optional) Alternative source for rest_vpc_link_arn. Default: rest_vpc_link_arn
-#  http_vpc_link: {}            # (Optional) Alternative source for http_vpc_link. Default: http_vpc_link
+# api_gateway:                   # (Optional) Grouped input layout supported by terragrunt.hcl for API Gateway-specific values. Top-level keys above remain supported.
+  # zone: "example.com"          # (Optional) Alternative source for domain_zone. Default: domain_zone
+  # domains:                     # (Optional) Alternative source for apigw_domains. Default: apigw_domains
+    # - domain_name: "api"       # (Required when declaring a domain) Same structure as apigw_domains entries above.
+      # version: 1               # (Optional) API Gateway custom domain version. Valid values: 1 or 2. Default: 1
+  # rest_vpc_link_arn: ""        # (Optional) Alternative source for rest_vpc_link_arn. Default: rest_vpc_link_arn
+  # http_vpc_link: {}            # (Optional) Alternative source for http_vpc_link. Default: http_vpc_link
+  # vpc_links_v2: {}            # (Optional) Named V2 links. Overrides the top-level map when set.
+  # portal_products: {}         # (Optional) Products and RAM sharing. Overrides the top-level map when set.
+  # portal_organization: {}     # (Optional) Delegation, organization RAM sharing and discovery. Overrides the top-level object when set.
 
 #acm_certificate_arn: ""        # (Optional) Shared ACM certificate ARN for domains without a per-domain certificate. Leave empty to let the module ACM helper create one when needed. Default: ""
 #endpoint_config_types:         # (Optional) Default endpoint types. Valid values: "REGIONAL", "EDGE". A version 1 domain receives a regional certificate while this list contains "REGIONAL", so remove it to use "EDGE" domains. Default: ["REGIONAL"]
@@ -138,6 +145,12 @@ apigw_domains:
 #  security_group_ids:          # (Optional) Additional security groups for the VPC Link. The module always attaches its own. Default: []
 #    - "sg-0123456789abcdef0"
 #  vpc_id: "vpc-0123456789abcdef0" # (Required when http_vpc_link is set) VPC that owns the subnets. Hosts the security group the module creates.
+# vpc_links_v2:                 # (Optional) Named VPC links V2 for REST and HTTP APIs. Default: {}
+  # orders:                     # (Required per link) Stable key used as the AWS link name.
+    # subnet_ids:               # (Required) Subnets in the VPC where API Gateway creates network interfaces.
+      # - "subnet-0123456789abcdef0"
+    # security_group_ids:       # (Required) Existing security groups in the same VPC to attach to the link.
+      # - "sg-0123456789abcdef0"
 #cloudwatch_role_enabled: true  # (Optional) Create the API Gateway account CloudWatch logging role. Default: true
 #cross_account_acm: false       # (Optional) Enable cross-account ACM/Route53 handling. terragrunt.hcl also derives this from cross_account.enabled when present. Default: false
 #alerts:                        # (Optional) Alert settings forwarded to the ACM helper module. Default: {}
@@ -151,6 +164,42 @@ apigw_domains:
 #    description: "Default API key for downstream usage plans" # (Required) Human-friendly API key description.
 #    #enabled: true             # (Optional) Set to false to create the key disabled. Default: true
 #    #value: ""                 # (Optional) Alphanumeric API key value, 20 to 128 characters. Leave unset to let AWS generate it. Default: null
+
+# portal_products: # (Optional) AWS API Portal products by stable key. Default: {}
+  # orders: # (Required per product) Stable Terraform key.
+    # display_name: "Orders APIs" # (Required) Product display name, up to 255 characters.
+    # description: "Order management endpoints" # (Optional) Description, up to 1024 characters. Default: null
+    # membership: # (Optional) Manage the complete set of associated APIs. Default: null
+      # managed_api_ids: # (Required) Nonempty set of promoted API Portal managed API IDs.
+        # - "a1b2c3d4e5"
+    # ram_share: # (Optional) Share this product via AWS RAM. Default: null
+      # name: "orders-api-product" # (Optional) RAM resource share name. Default: product key.
+      # principals: # (Required) Stable principal key to AWS account ID, organization ARN, or OU ARN.
+        # portal_account: "123456789012"
+      # allow_external_principals: false # (Optional) Allow principals outside the organization. Default: false
+
+# portal_organization: # (Optional) Organization-wide API Portal settings. Default: {}
+  # delegated_administrator_account_ids: # (Optional) Member accounts registered as API Portal administrators from the management account. Default: []
+    # - "123456789012"
+  # enable_ram_sharing: true # (Optional) Manage the organization-wide RAM sharing setting from the management account. Default: false
+  # discovery: # (Optional) Regional organization discovery configuration. Default: null
+    # sources: # (Required when discovery is set) Valid values: API_GATEWAY, ELB, CLOUDFRONT. CloudFront requires us-east-1.
+      # - API_GATEWAY
+    # features: # (Optional) Discovery features. Valid value: AI_DISCOVERY. Default: []
+      # - AI_DISCOVERY
+    # manage_enablement: true # (Optional) Manage the separate discovery start and stop resource. Configuring sources may start discovery on its own. Default: false
+    # include: # (Optional) Include only matching accounts or OUs. Choose include or exclude. Default: null
+      # organizational_unit_ids: # (Optional) Organizational unit IDs to include. Default: []
+        # - "ou-abcd-12345678"
+      # account_ids: # (Optional) AWS account IDs to include. Default: []
+        # - "123456789012"
+    # exclude: # (Optional) Exclude matching accounts, OUs or resources. Choose include or exclude. Default: null
+      # organizational_unit_ids: # (Optional) Organizational unit IDs to exclude. Default: []
+        # - "ou-abcd-87654321"
+      # account_ids: # (Optional) AWS account IDs to exclude. Default: []
+        # - "210987654321"
+      # resource_arns: # (Optional) Elastic Load Balancing and CloudFront resource ARNs to exclude. Default: []
+        # - "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/internal/0123456789abcdef"
 
 # Special case: scaffold an ACM dependency and source acm_certificate_arn from it instead of inputs.yaml.
 # acm_enabled and acm_path are read by terragrunt scaffold through --var, not from this file.
@@ -242,11 +291,27 @@ EOF_PROVIDER
 }
 
 include "root" {
-  path = find_in_parent_folders("root.hcl")
+  path   = find_in_parent_folders("root.hcl")
+  expose = true
+}
+
+# Configure AWSCC for the primary deployment account. Its assume_role is an object.
+generate "provider_awscc" {
+  path      = "provider-awscc.g.tf"
+  if_exists = "overwrite_terragrunt"
+  contents  = <<EOF
+provider "awscc" {
+  region = "${try(include.root.locals.region, local.global_vars.default.region)}"
+  assume_role = {
+    role_arn     = "${try(include.root.locals.sts_role_arn, local.global_vars.default.sts_role_arn)}"
+    session_name = "terragrunt"
+  }
+}
+EOF
 }
 
 terraform {
-  source = "git::https://github.com/cloudopsworks/terraform-module-aws-api-gateway-setup.git?ref=v1.4.14"
+  source = "git::https://github.com/cloudopsworks/terraform-module-aws-api-gateway-setup.git?ref=<module-release>"
 }
 
 inputs = {
@@ -261,6 +326,9 @@ inputs = {
   security_policy = try(local.local_vars.security_policy, "TLS_1_2")
   rest_vpc_link_arn = dependency.vpc_link_nlb.outputs.load_balancer_arn
   http_vpc_link = try(local.local_vars.api_gateway.http_vpc_link, local.local_vars.http_vpc_link, {})
+  vpc_links_v2 = try(local.local_vars.api_gateway.vpc_links_v2, local.local_vars.vpc_links_v2, {})
+  portal_products = try(local.local_vars.api_gateway.portal_products, local.local_vars.portal_products, {})
+  portal_organization = try(local.local_vars.api_gateway.portal_organization, local.local_vars.portal_organization, {})
   cloudwatch_role_enabled = try(local.local_vars.cloudwatch_role_enabled, true)
   alerts = try(local.local_vars.alerts, {})
   client_certificates = try(local.local_vars.client_certificates, {})
@@ -287,8 +355,8 @@ and `rest_vpc_link_arn` falls back to `api_gateway.rest_vpc_link_arn` or the top
 
 2. Edit `inputs.yaml`:
    - Set `domain_zone`
-   - Define at least one `apigw_domains` entry
-   - Choose either `acm_certificate_arn`, per-domain `acm_certificate_arn`, or the `acm_enabled` special case
+   - Define each required custom domain in `apigw_domains`, or set it to `[]` for a links-only or API Portal stack
+   - For custom domains, choose either `acm_certificate_arn`, per-domain `acm_certificate_arn`, or the `acm_enabled` special case
    - Set `cross_account_acm` and the `cross_account` object only when certificate validation must cross AWS accounts
    - For REST API VPC Link sourced from an NLB dependency, scaffold with `--var vpc_link_enabled=true --var vpc_link_path=../shared-nlb`
 
@@ -364,6 +432,170 @@ apigw_domains:
     endpoint_type: "REGIONAL"
 ```
 
+### Named VPC links V2 for REST and HTTP APIs
+
+Each key is the AWS link name. Use a stable name and select the link by key from
+the downstream API stack. The grouped `api_gateway.vpc_links_v2` map takes
+precedence over the top-level map when supplied.
+
+```yaml
+domain_zone: "example.com"
+vpc_links_v2:
+  orders:
+    subnet_ids: ["subnet-0123456789abcdef0", "subnet-0fedcba9876543210"]
+    security_group_ids: ["sg-0123456789abcdef0"]
+  billing:
+    subnet_ids: ["subnet-01111111111111111", "subnet-02222222222222222"]
+    security_group_ids: ["sg-03333333333333333"]
+```
+
+Use subnets in supported Availability Zones and security groups in the same VPC
+as those subnets. The calling stack owns the groups. Allow outbound traffic from
+the link security groups to the backend and inbound traffic on the backend
+listener port. The API, link and integration target must belong to the same AWS
+account. [AWS VPC link V2 setup](https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-vpc-links-v2.html)
+
+Set `connection_type = "VPC_LINK"` and use
+`module.api_gateway_setup.apigw_vpc_links_v2["orders"].id` as the
+`connection_id`. With Terragrunt, read the same keyed value through
+`dependency.api_gateway_setup.outputs.apigw_vpc_links_v2["orders"].id`.
+
+| Downstream integration | Backend settings |
+| --- | --- |
+| REST API (`aws_api_gateway_integration`) | Set `integration_target` to the ALB or NLB ARN and `uri` to the backend HTTP or HTTPS URL. The AWS provider added `integration_target` in v6.25.0. [REST setup](https://docs.aws.amazon.com/apigateway/latest/developerguide/set-up-private-integration.html) |
+| HTTP API (`aws_apigatewayv2_integration`) | Set `integration_uri` to an ALB or NLB listener ARN, or to a Cloud Map service ARN. [HTTP setup](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-develop-integrations-private.html) |
+
+A link already created with `http_vpc_link` is V2 and can also serve REST
+integrations using `apigw_http_vpc_link_id`. For a parallel migration, keep
+`rest_vpc_link_arn` and `http_vpc_link` configured while adding the named
+link. Wait for the new link to become `AVAILABLE`, update and deploy the API's
+integration, and verify backend traffic. Keep the old link until all consumers
+have switched and the rollback window has closed. Use a new key for subnet or
+security group changes, which require a replacement. Renaming a key also
+changes the Terraform resource address.
+
+### Share an API product with a portal account
+
+Configure products in the account and Region that own the managed APIs. Each
+key creates an `AWS::APIPortal::Product`. A product can be created before
+discovery finishes. Once an API is discovered and promoted, copy its managed
+API ID into `membership.managed_api_ids`. API Gateway stage and VPC link IDs
+identify different resources. [API Portal resource model](https://docs.aws.amazon.com/apigateway/latest/developerguide/apiportal-how-it-fits.html)
+
+For a dedicated product or organization stack, keep the required `domain_zone`,
+replace the scaffold's sample domain list with `apigw_domains: []` and set
+`cloudwatch_role_enabled: false` to leave account logging with its existing owner.
+
+```yaml
+portal_products:
+  orders:
+    display_name: "Orders APIs"
+    membership:
+      managed_api_ids: ["a1b2c3d4e5"]
+    ram_share:
+      principals:
+        central_portal: "444455556666"
+```
+
+One state owns the complete membership set for each product. Leave
+`membership` unset when another team owns that set. Removing a previously
+managed membership removes its associations. Each `ram_share` creates a
+regional RAM share for one product. Principal keys stay stable when an
+account ID or OU ARN comes from another stack. The output
+`portal_products["orders"]` exposes `id`, `arn`, and `ram_share_arn`
+(null for an unshared product).
+
+The portal owner attaches the shared product and publishes the documentation
+portal from their own stack or the console. Same-organization shares are
+accepted automatically when organization sharing is enabled. For an external
+account, set `allow_external_principals: true` and have the recipient accept
+the invitation within 12 hours. Have the portal owner remove a product before
+withdrawing its share so they can continue publishing. [AWS product sharing](https://docs.aws.amazon.com/apigateway/latest/developerguide/apiportal-products-share.html)
+
+### Configure organization discovery
+
+From the Organizations management account, enable trusted access for
+`apiportal.amazonaws.com` in API Gateway → API Portal → Organization settings.
+Keep delegation and organization-wide RAM sharing in a single management
+account stack. Configure discovery once in each desired Region. Using
+management-account credentials for the regional configuration supports its
+full lifecycle. A delegated administrator can configure discovery, but AWS
+reserves deletion and tag access for the management account. [AWS discovery setup](https://docs.aws.amazon.com/apigateway/latest/developerguide/apiportal-enable-discovery.html)
+
+```yaml
+portal_organization:
+  delegated_administrator_account_ids: ["444455556666"]
+  enable_ram_sharing: true
+  discovery:
+    sources: ["API_GATEWAY", "ELB"]
+    include:
+      organizational_unit_ids: ["ou-abcd-12345678"]
+```
+
+Use `include` to limit discovery to accounts or OUs, or `exclude` to omit
+accounts, OUs, application load balancers, or CloudFront distributions.
+CloudFront discovery requires `us-east-1`. AWS can begin discovery when the
+configuration is created. Set `discovery.manage_enablement: true` to manage
+the separate discovery start/stop resource. The regional configuration ARN
+is available as `portal_organization_discovery_arn`.
+
+Set `enable_ram_sharing` only in the stack responsible for RAM across the
+organization. Removing a managed setting disables RAM trusted access and
+removes its service-linked role, affecting shares beyond API Portal. Leave
+it omitted when another stack already owns it. [AWS provider RAM resource](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ram_sharing_with_organization)
+
+### AWSCC provider and existing resources
+
+Products, managed API associations and discovery start/stop use
+`hashicorp/awscc` 1.111.0 or later in the 1.x series. These resources
+support import and compare explicitly configured attributes against
+refreshed Cloud Control state. An omitted product description accepts the
+remote value. Set a description to manage it, or set it to `""` to request
+clearing it. Check the refreshed plan if the service returns an absent field.
+Both providers use the same regional Cloud Control handlers and require the
+corresponding API Portal permissions. [AWSCC release](https://github.com/hashicorp/terraform-provider-awscc/releases/tag/v1.111.0) · [AWSCC resource lifecycle](https://github.com/hashicorp/terraform-provider-awscc/blob/v1.111.0/internal/generic/resource.go)
+
+The **organization discovery configuration** uses
+`aws_cloudcontrolapi_resource`. In AWSCC 1.111.0, the optional filters and
+features also accept values supplied by AWS. In an import-and-plan test,
+omitting previously configured filters kept the old scope, and switching
+from inclusion to exclusion planned both filters. AWS accepts only one
+filter mode. The generic resource can issue an explicit removal when the
+configured scope changes. Its tradeoffs in AWS provider 6.43.0 are a
+`cloudformation:DescribeType` call at initial plan, no importer, and no
+automatic correction of console edits to the configured JSON. Keep this
+regional configuration under one owner. [AWS discovery filters](https://docs.aws.amazon.com/apigateway/latest/developerguide/apiportal-enable-discovery.html) · [Generic AWS resource implementation](https://github.com/hashicorp/terraform-provider-aws/blob/v6.43.0/internal/service/cloudcontrol/resource.go)
+
+Run `init` when upgrading. OpenTofu also configures AWSCC in links-only
+stacks. Existing units that supply credentials solely inside the AWS
+provider must configure AWSCC before planning. For Terragrunt units that
+assume a deployment role, copy the `provider_awscc` generation and
+`expose = true` from the scaffold above.
+Its Region and role come from the exposed root locals, with the existing
+`global-inputs.yaml` defaults as a fallback. For direct module calls, configure
+the default `awscc` provider in the caller for the same account and Region as
+the primary `aws` provider. AWSCC resolves credentials independently and takes
+`assume_role = { ... }`. The `aws.cross_account` alias is for ACM validation.
+[AWSCC provider configuration](https://registry.terraform.io/providers/hashicorp/awscc/latest/docs)
+
+Existing VPC links, RAM shares, and the regional discovery configuration
+keep their resource addresses. A pilot stack that already applied the
+generic product, membership, or discovery enablement needs a state handoff
+for those instances. Pause concurrent applies, back up state, and record
+the identifiers. Detach each superseded generic address from state without
+deleting the live object, then import the matching typed address. Review
+a full plan for unintended creates, replacements or deletes before applying.
+Add the caller's module prefix to the addresses below when applicable.
+
+| AWSCC import address (example) | Import identifier |
+| --- | --- |
+| `awscc_apiportal_product.portal_product["orders"]` | Full product ARN |
+| `awscc_apiportal_product_managed_api_association.portal_product_membership["orders"]` | Product ID |
+| `awscc_apiportal_discovery_enablement.portal_organization_discovery_enablement[0]` | Organization discovery configuration ARN |
+
+See the [API deployment and template assessment](docs/api-deployment-impact.md)
+for the Blueprint input paths and language templates that can consume named V2 links.
+
 ### Cross-account ACM helper
 
 Leave `acm_enabled` off and `acm_certificate_arn` empty, so the module's ACM helper
@@ -400,12 +632,14 @@ Available targets:
 | ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.3 |
 | <a name="requirement_aws"></a> [aws](#requirement\_aws) | ~> 6.35 |
+| <a name="requirement_awscc"></a> [awscc](#requirement\_awscc) | ~> 1.111 |
 
 ## Providers
 
 | Name | Version |
 | ---- | ------- |
 | <a name="provider_aws"></a> [aws](#provider\_aws) | ~> 6.35 |
+| <a name="provider_awscc"></a> [awscc](#provider\_awscc) | ~> 1.111 |
 
 ## Modules
 
@@ -424,12 +658,22 @@ Available targets:
 | [aws_api_gateway_domain_name.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/api_gateway_domain_name) | resource |
 | [aws_api_gateway_vpc_link.vpc_link](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/api_gateway_vpc_link) | resource |
 | [aws_apigatewayv2_domain_name.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/apigatewayv2_domain_name) | resource |
+| [aws_apigatewayv2_vpc_link.named](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/apigatewayv2_vpc_link) | resource |
 | [aws_apigatewayv2_vpc_link.vpc_link](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/apigatewayv2_vpc_link) | resource |
+| [aws_cloudcontrolapi_resource.portal_organization_discovery](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudcontrolapi_resource) | resource |
 | [aws_iam_role.cloudwatch](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
 | [aws_iam_role_policy.cloudwatch](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
+| [aws_organizations_delegated_administrator.portal](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/organizations_delegated_administrator) | resource |
+| [aws_ram_principal_association.portal_product](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ram_principal_association) | resource |
+| [aws_ram_resource_association.portal_product](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ram_resource_association) | resource |
+| [aws_ram_resource_share.portal_product](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ram_resource_share) | resource |
+| [aws_ram_sharing_with_organization.portal](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ram_sharing_with_organization) | resource |
 | [aws_security_group.apigw_http](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group) | resource |
 | [aws_security_group_rule.apigw_http_443](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group_rule) | resource |
 | [aws_security_group_rule.apigw_http_80](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group_rule) | resource |
+| [awscc_apiportal_discovery_enablement.portal_organization_discovery_enablement](https://registry.terraform.io/providers/hashicorp/awscc/latest/docs/resources/apiportal_discovery_enablement) | resource |
+| [awscc_apiportal_product.portal_product](https://registry.terraform.io/providers/hashicorp/awscc/latest/docs/resources/apiportal_product) | resource |
+| [awscc_apiportal_product_managed_api_association.portal_product_membership](https://registry.terraform.io/providers/hashicorp/awscc/latest/docs/resources/apiportal_product_managed_api_association) | resource |
 | [aws_iam_policy_document.assume_role](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
 | [aws_iam_policy_document.cloudwatch](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
 | [aws_region.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/region) | data source |
@@ -453,9 +697,12 @@ Available targets:
 | <a name="input_is_hub"></a> [is\_hub](#input\_is\_hub) | Is this a hub or spoke configuration? | `bool` | `false` | no |
 | <a name="input_name_prefix"></a> [name\_prefix](#input\_name\_prefix) | (Optional) Prefix for the name of the resources. Default: "" | `string` | `""` | no |
 | <a name="input_org"></a> [org](#input\_org) | Organization details | <pre>object({<br/>    organization_name = string<br/>    organization_unit = string<br/>    environment_type  = string<br/>    environment_name  = string<br/>  })</pre> | n/a | yes |
+| <a name="input_portal_organization"></a> [portal\_organization](#input\_portal\_organization) | (Optional) AWS API Portal organization settings for delegated administrators, RAM sharing and regional discovery. Default: {} | <pre>object({<br/>    delegated_administrator_account_ids = optional(set(string), [])<br/>    enable_ram_sharing                  = optional(bool, false)<br/>    discovery = optional(object({<br/>      sources           = set(string)<br/>      features          = optional(set(string), [])<br/>      manage_enablement = optional(bool, false)<br/>      include = optional(object({<br/>        organizational_unit_ids = optional(set(string), [])<br/>        account_ids             = optional(set(string), [])<br/>      }))<br/>      exclude = optional(object({<br/>        organizational_unit_ids = optional(set(string), [])<br/>        account_ids             = optional(set(string), [])<br/>        resource_arns           = optional(set(string), [])<br/>      }))<br/>    }))<br/>  })</pre> | `{}` | no |
+| <a name="input_portal_products"></a> [portal\_products](#input\_portal\_products) | (Optional) Modern AWS API Portal products with optional managed API membership and RAM sharing, keyed by a stable name. Default: {} | <pre>map(object({<br/>    display_name = string<br/>    description  = optional(string)<br/>    membership = optional(object({<br/>      managed_api_ids = set(string)<br/>    }))<br/>    ram_share = optional(object({<br/>      name                      = optional(string)<br/>      principals                = map(string)<br/>      allow_external_principals = optional(bool, false)<br/>    }))<br/>  }))</pre> | `{}` | no |
 | <a name="input_rest_vpc_link_arn"></a> [rest\_vpc\_link\_arn](#input\_rest\_vpc\_link\_arn) | (Optional) VPC Link ARN for the REST API (Load Balancer). Default: "" | `string` | `""` | no |
 | <a name="input_security_policy"></a> [security\_policy](#input\_security\_policy) | (Optional) Security Policy for the API Gateway Domain Names. Default: "TLS\_1\_2" | `string` | `"TLS_1_2"` | no |
 | <a name="input_spoke_def"></a> [spoke\_def](#input\_spoke\_def) | Spoke ID Number, must be a 3 digit number | `string` | `"001"` | no |
+| <a name="input_vpc_links_v2"></a> [vpc\_links\_v2](#input\_vpc\_links\_v2) | (Optional) Named VPC links V2 for REST and HTTP APIs, keyed by AWS link name. Default: {} | <pre>map(object({<br/>    subnet_ids         = set(string)<br/>    security_group_ids = set(string)<br/>  }))</pre> | `{}` | no |
 
 ## Outputs
 
@@ -468,7 +715,10 @@ Available targets:
 | <a name="output_apigw_rest_vpc_link_id"></a> [apigw\_rest\_vpc\_link\_id](#output\_apigw\_rest\_vpc\_link\_id) | ID of the REST API VPC Link, null when rest\_vpc\_link\_arn is empty |
 | <a name="output_apigw_rest_vpc_link_name"></a> [apigw\_rest\_vpc\_link\_name](#output\_apigw\_rest\_vpc\_link\_name) | Name of the REST API VPC Link, null when rest\_vpc\_link\_arn is empty |
 | <a name="output_apigw_role_arn"></a> [apigw\_role\_arn](#output\_apigw\_role\_arn) | ARN of the API Gateway CloudWatch logging IAM role, null when cloudwatch\_role\_enabled is false |
+| <a name="output_apigw_vpc_links_v2"></a> [apigw\_vpc\_links\_v2](#output\_apigw\_vpc\_links\_v2) | Named VPC links V2 for REST and HTTP APIs, keyed by configured link name with ID and name for each link. |
 | <a name="output_client_certificates"></a> [client\_certificates](#output\_client\_certificates) | API Gateway client certificates keyed by identifier, with ARN, creation and expiration dates, and PEM-encoded public certificate |
+| <a name="output_portal_organization_discovery_arn"></a> [portal\_organization\_discovery\_arn](#output\_portal\_organization\_discovery\_arn) | ARN of the regional API Portal organization discovery configuration, or null when omitted. |
+| <a name="output_portal_products"></a> [portal\_products](#output\_portal\_products) | API Portal products keyed by configured product key, with the product ID, product ARN, and optional RAM share ARN. |
 
 
 

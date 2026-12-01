@@ -63,7 +63,23 @@ EOF_PROVIDER
 }
 
 include "root" {
-  path = find_in_parent_folders("{{ .RootFileName }}")
+  path   = find_in_parent_folders("{{ .RootFileName }}")
+  expose = true
+}
+
+# Configure AWSCC for the primary deployment account. Its assume_role is an object.
+generate "provider_awscc" {
+  path      = "provider-awscc.g.tf"
+  if_exists = "overwrite_terragrunt"
+  contents  = <<EOF
+provider "awscc" {
+  region = "${try(include.root.locals.region, local.global_vars.default.region)}"
+  assume_role = {
+    role_arn     = "${try(include.root.locals.sts_role_arn, local.global_vars.default.sts_role_arn)}"
+    session_name = "terragrunt"
+  }
+}
+EOF
 }
 
 terraform {
@@ -93,6 +109,8 @@ inputs = {
   apigw_domains = try(local.local_vars.api_gateway.domains, local.local_vars.apigw_domains, [])
   {{- else if eq .Name "http_vpc_link" }}
   http_vpc_link = try(local.local_vars.api_gateway.http_vpc_link, local.local_vars.http_vpc_link, {{ .DefaultValue }})
+  {{- else if eq .Name "vpc_links_v2" "portal_products" "portal_organization" }}
+  {{ .Name }} = try(local.local_vars.api_gateway.{{ .Name }}, local.local_vars.{{ .Name }}, {})
   {{- else }}
   {{ .Name }} = try(local.local_vars.{{ .Name }}, {{ .DefaultValue }})
   {{- end }}

@@ -88,6 +88,39 @@ variable "http_vpc_link" {
   default     = {}
 }
 
+# vpc_links_v2: # (Optional) Named VPC links V2 for REST and HTTP APIs. Default: {}
+#   orders: # (Required per link) Stable key used as the AWS link name.
+#     subnet_ids: # (Required) Subnets in the VPC where API Gateway creates network interfaces.
+#       - "subnet-0123456789abcdef0"
+#     security_group_ids: # (Required) Existing security groups in the same VPC to attach to the link.
+#       - "sg-0123456789abcdef0"
+variable "vpc_links_v2" {
+  description = "(Optional) Named VPC links V2 for REST and HTTP APIs, keyed by AWS link name. Default: {}"
+  type = map(object({
+    subnet_ids         = set(string)
+    security_group_ids = set(string)
+  }))
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = alltrue([for name in keys(var.vpc_links_v2) : name != "" && name == trimspace(name)])
+    error_message = "VPC link V2 names must be nonempty and have no leading or trailing whitespace."
+  }
+
+  validation {
+    condition = alltrue([
+      for link in values(var.vpc_links_v2) : try(
+        length(link.subnet_ids) > 0 &&
+        length(link.security_group_ids) > 0 &&
+        alltrue([for id in setunion(link.subnet_ids, link.security_group_ids) : try(trimspace(id) != "", false)]),
+        false
+      )
+    ])
+    error_message = "Each VPC link V2 must specify nonempty subnet_ids and security_group_ids containing only nonblank IDs."
+  }
+}
+
 # cloudwatch_role_enabled: true # (Optional) Create the IAM role and API Gateway account setting for CloudWatch logging. Default: true
 variable "cloudwatch_role_enabled" {
   description = "(Optional) Enable CloudWatch Role for API Gateway Account. Default: true"
