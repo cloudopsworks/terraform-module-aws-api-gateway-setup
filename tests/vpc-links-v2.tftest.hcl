@@ -9,6 +9,14 @@ mock_provider "aws" {
     defaults = { cidr_block = "10.0.0.0/16" }
   }
 
+  mock_data "aws_subnet" {
+    defaults = { vpc_id = "vpc-0123456789abcdef0" }
+  }
+
+  mock_data "aws_security_group" {
+    defaults = { id = "sg-02222222222222222", name = "orders*link" }
+  }
+
   mock_resource "aws_security_group" {
     defaults = { id = "sg-0aaaaaaaaaaaaaaaa" }
   }
@@ -138,6 +146,9 @@ run "multiple_named_links" {
       keys(aws_apigatewayv2_vpc_link.named) == keys(var.vpc_links_v2) &&
       keys(output.apigw_vpc_links_v2) == keys(var.vpc_links_v2) &&
       length(aws_security_group.apigw_http) == 0 &&
+      length(aws_security_group.named_link) == 0 &&
+      length(data.aws_subnet.named_link) == 0 &&
+      length(data.aws_security_group.named_link) == 0 &&
       length(aws_api_gateway_vpc_link.vpc_link) == 0 &&
       length(aws_apigatewayv2_vpc_link.vpc_link) == 0
     )
@@ -149,12 +160,121 @@ run "multiple_named_links" {
       for name, network in var.vpc_links_v2 :
       aws_apigatewayv2_vpc_link.named[name].subnet_ids == toset(network.subnet_ids) &&
       aws_apigatewayv2_vpc_link.named[name].security_group_ids == toset(network.security_group_ids) &&
+      output.apigw_vpc_links_v2[name].security_group_ids == toset(network.security_group_ids) &&
       aws_apigatewayv2_vpc_link.named[name].tags["Name"] == name &&
       output.apigw_vpc_links_v2[name].name == name &&
       output.apigw_vpc_links_v2[name].id == aws_apigatewayv2_vpc_link.named[name].id
     ])
     error_message = "Each key must return its own link with the requested network and name."
   }
+}
+
+run "named_link_resolves_groups_in_its_vpc" {
+  command = plan
+
+  variables {
+    vpc_links_v2 = {
+      orders = {
+        vpc_id             = "vpc-0123456789abcdef0"
+        subnet_ids         = ["subnet-01111111111111111"]
+        security_group_ids = ["sg-01111111111111111", "sg-01111111111111111"]
+        security_groups    = ["orders*link"]
+      }
+    }
+  }
+
+  assert {
+    condition = (
+      values(data.aws_security_group.named_link)[0].vpc_id == var.vpc_links_v2["orders"].vpc_id &&
+      tolist(values(data.aws_security_group.named_link)[0].filter)[0].name == "group-name" &&
+      tolist(values(data.aws_security_group.named_link)[0].filter)[0].values == toset(["orders\\*link"])
+    )
+    error_message = "The security group lookup must use the exact EC2 name in the link's VPC and escape literal wildcards."
+  }
+
+  assert {
+    condition = (
+      length(aws_security_group.named_link) == 0 &&
+      aws_apigatewayv2_vpc_link.named["orders"].security_group_ids == toset(["sg-01111111111111111", "sg-02222222222222222"]) &&
+      output.apigw_vpc_links_v2["orders"].security_group_ids == toset(["sg-01111111111111111", "sg-02222222222222222"])
+    )
+    error_message = "A mixed security group selection must attach and export the unique group IDs."
+  }
+}
+
+run "named_links_generate_separate_groups" {
+  command = plan
+
+  variables {
+    vpc_links_v2 = {
+      orders = {
+        subnet_ids = ["subnet-01111111111111111"]
+      }
+      billing = {
+        vpc_id             = "vpc-0123456789abcdef0"
+        subnet_ids         = ["subnet-02222222222222222"]
+        security_group_ids = null
+        security_groups    = []
+      }
+    }
+  }
+
+  assert {
+    condition = (
+      toset(keys(aws_security_group.named_link)) == toset(["billing", "orders"]) &&
+      length(data.aws_security_group.named_link) == 0 &&
+      aws_security_group.named_link["orders"].vpc_id == "vpc-0123456789abcdef0" &&
+      aws_security_group.named_link["billing"].vpc_id == var.vpc_links_v2["billing"].vpc_id &&
+      aws_security_group.named_link["orders"].tags["Name"] == "apigw-vpc-link-orders" &&
+      aws_security_group.named_link["billing"].tags["Name"] == "apigw-vpc-link-billing"
+    )
+    error_message = "Omitted, null and empty selections must create a distinct group per link in its subnet's VPC."
+  }
+
+  assert {
+    condition = alltrue([
+      for name, group in aws_security_group.named_link :
+      try(length(group.ingress), 0) == 0 &&
+      aws_vpc_security_group_egress_rule.named_link[name].security_group_id == group.id &&
+      aws_vpc_security_group_egress_rule.named_link[name].ip_protocol == "tcp" &&
+      aws_vpc_security_group_egress_rule.named_link[name].from_port == 1 &&
+      aws_vpc_security_group_egress_rule.named_link[name].to_port == 65535 &&
+      aws_vpc_security_group_egress_rule.named_link[name].cidr_ipv4 == "0.0.0.0/0" &&
+      aws_apigatewayv2_vpc_link.named[name].security_group_ids == toset([group.id]) &&
+      output.apigw_vpc_links_v2[name].security_group_ids == toset([group.id])
+    ])
+    error_message = "Each link must attach and export its own outbound TCP security group."
+  }
+}
+
+run "reject_vpc_id_outside_link_subnet" {
+  command = plan
+
+  variables {
+    vpc_links_v2 = {
+      orders = {
+        vpc_id     = "vpc-09999999999999999"
+        subnet_ids = ["subnet-01111111111111111"]
+      }
+    }
+  }
+
+  expect_failures = [data.aws_subnet.named_link["orders"]]
+}
+
+run "reject_inexact_group_name" {
+  command = plan
+
+  variables {
+    vpc_links_v2 = {
+      orders = {
+        subnet_ids      = ["subnet-01111111111111111"]
+        security_groups = ["other"]
+      }
+    }
+  }
+
+  expect_failures = [data.aws_security_group.named_link]
 }
 
 run "named_links_alongside_legacy_links" {
@@ -210,11 +330,11 @@ run "reject_blank_group" {
   expect_failures = [var.vpc_links_v2]
 }
 
-run "reject_null_groups" {
+run "reject_blank_group_name" {
   command = plan
 
   variables {
-    vpc_links_v2 = { orders = { subnet_ids = ["subnet-01111111111111111"], security_group_ids = null } }
+    vpc_links_v2 = { orders = { subnet_ids = ["subnet-01111111111111111"], security_groups = [" "] } }
   }
 
   expect_failures = [var.vpc_links_v2]

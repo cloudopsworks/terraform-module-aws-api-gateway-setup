@@ -7,6 +7,29 @@
 #     Distributed Under Apache v2.0 License
 #
 
+locals {
+  # APIGateway.11 policies that also accept TLS 1.2 clients.
+  public_rest_security_policies = {
+    REGIONAL = "SecurityPolicy_TLS13_1_2_PFS_PQ_2025_09"
+    EDGE     = "SecurityPolicy_TLS12_PFS_2025_EDGE"
+  }
+  rest_domains = {
+    for domain in var.apigw_domains : domain.domain_name => merge(domain, {
+      endpoint_types = domain.endpoint_type != "" ? [domain.endpoint_type] : var.endpoint_config_types
+      certificate_arn = domain.acm_certificate_arn != "" ? domain.acm_certificate_arn : (
+        var.acm_certificate_arn != "" ? var.acm_certificate_arn : module.certificates.acm_certificate_arn
+      )
+    }) if domain.version == 1
+  }
+  rest_security_policies = {
+    for name, domain in local.rest_domains : name => coalesce(
+      domain.security_policy,
+      var.security_policy,
+      try(local.public_rest_security_policies[one(domain.endpoint_types)], "TLS_1_2")
+    )
+  }
+}
+
 resource "aws_apigatewayv2_domain_name" "this" {
   for_each = {
     for domain in var.apigw_domains : domain.domain_name => domain
@@ -17,7 +40,7 @@ resource "aws_apigatewayv2_domain_name" "this" {
     certificate_arn = each.value.acm_certificate_arn != "" ? each.value.acm_certificate_arn : (
       var.acm_certificate_arn != "" ? var.acm_certificate_arn : module.certificates.acm_certificate_arn
     )
-    security_policy = each.value.security_policy != "" ? each.value.security_policy : var.security_policy
+    security_policy = coalesce(each.value.security_policy, var.security_policy, "TLS_1_2")
     endpoint_type   = each.value.endpoint_type != "" ? each.value.endpoint_type : var.endpoint_config_types[0]
     ip_address_type = each.value.ip_address_type
   }
@@ -38,24 +61,23 @@ resource "aws_apigatewayv2_domain_name" "this" {
 }
 
 resource "aws_api_gateway_domain_name" "this" {
-  for_each = {
-    for domain in var.apigw_domains : domain.domain_name => domain
-    if domain.version == 1
-  }
-  domain_name = format("%s.%s", each.value.domain_name, var.domain_zone)
-  certificate_arn = each.value.endpoint_type != "REGIONAL" && !contains(var.endpoint_config_types, "REGIONAL") ? (
-    each.value.acm_certificate_arn != "" ? each.value.acm_certificate_arn : (
-      var.acm_certificate_arn != "" ? var.acm_certificate_arn : module.certificates.acm_certificate_arn
-    )
+  for_each = local.rest_domains
+
+  domain_name              = format("%s.%s", each.key, var.domain_zone)
+  certificate_arn          = contains(each.value.endpoint_types, "REGIONAL") ? null : each.value.certificate_arn
+  regional_certificate_arn = contains(each.value.endpoint_types, "REGIONAL") ? each.value.certificate_arn : null
+  security_policy          = local.rest_security_policies[each.key]
+  endpoint_access_mode = startswith(local.rest_security_policies[each.key], "SecurityPolicy_") ? (
+    coalesce(each.value.endpoint_access_mode, "BASIC")
   ) : null
-  regional_certificate_arn = each.value.endpoint_type == "REGIONAL" || contains(var.endpoint_config_types, "REGIONAL") ? (
-    each.value.acm_certificate_arn != "" ? each.value.acm_certificate_arn : (
-      var.acm_certificate_arn != "" ? var.acm_certificate_arn : module.certificates.acm_certificate_arn
-    )
-  ) : null
-  security_policy = each.value.security_policy != "" ? each.value.security_policy : var.security_policy
   endpoint_configuration {
-    types = each.value.endpoint_type != "" ? [each.value.endpoint_type] : var.endpoint_config_types
+    types = each.value.endpoint_types
+  }
+  lifecycle {
+    precondition {
+      condition     = each.value.endpoint_access_mode == null || startswith(local.rest_security_policies[each.key], "SecurityPolicy_")
+      error_message = "endpoint_access_mode requires an enhanced REST domain security policy (SecurityPolicy_*)."
+    }
   }
   tags = merge({
     Name = var.name_prefix != "" ? format("apigw-%s-%s-%s", var.name_prefix, each.value.domain_name, local.system_name) : format("apigw-%s-%s", each.value.domain_name, local.system_name)

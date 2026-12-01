@@ -7,20 +7,31 @@
 #     Distributed Under Apache v2.0 License
 #
 
-# portal_products: # (Optional) AWS API Portal products by stable key. Default: {}
-#   orders: # (Required per product) Stable Terraform key.
-#     display_name: "Orders APIs" # (Required) Product display name, up to 255 characters.
-#     description: "Order management endpoints" # (Optional) Description, up to 1024 characters. Default: null
-#     membership: # (Optional) Manage the complete set of associated APIs. Default: null
-#       managed_api_ids: # (Required) Nonempty set of promoted API Portal managed API IDs.
-#         - "a1b2c3d4e5"
-#     ram_share: # (Optional) Share this product via AWS RAM. Default: null
-#       name: "orders-api-product" # (Optional) RAM resource share name. Default: product key.
-#       principals: # (Required) Stable principal key to AWS account ID, organization ARN, or OU ARN.
-#         portal_account: "123456789012"
-#       allow_external_principals: false # (Optional) Allow principals outside the organization. Default: false
+# api_gateway: # (Optional) Preferred Terragrunt layout for API Gateway settings.
+#
+##   API Portal products and AWS RAM sharing
+#   Pass IDs of APIs already promoted to API Portal. A membership entry manages the
+#   complete set of APIs associated with its product. The portal owner adds products
+#   to the externally provisioned portal.
+#
+#   portal_products: # (Optional) AWS API Portal products by stable key. Default: {}
+#     orders: # (Required) Example product key. Use a nonblank key and keep it stable.
+#       display_name: "Orders APIs" # (Required) Product display name, up to 255 characters.
+#       description: "Order management endpoints" # (Optional) Description, up to 1024 characters. Default: null
+#       membership: # (Optional) Manage the complete set of associated APIs. Default: null
+#         managed_api_ids: # (Required) Nonempty set of managed API IDs, each 10 to 30 lowercase alphanumeric characters.
+#           - "a1b2c3d4e5"
+#       ram_share: # (Optional) Share this product via AWS RAM. Default: null
+#         name: "orders-api-product" # (Optional) RAM resource share name. Default: product key
+#         principals: # (Required) Nonempty map of stable keys to unique AWS account IDs, organization ARNs, or OU ARNs.
+#           portal_account: "123456789012" # (Required) Example principal key and its 12-digit AWS account ID.
+#         allow_external_principals: false # (Optional) Allow principals outside the organization. Default: false
+#
+## Top-level input
+#
+# portal_products: {} # (Optional) Same product map as api_gateway.portal_products. Default: {}
 variable "portal_products" {
-  description = "(Optional) Modern AWS API Portal products with optional managed API membership and RAM sharing, keyed by a stable name. Default: {}"
+  description = "(Optional) AWS API Portal products with managed API membership and RAM sharing, keyed by a stable name. Default: {}"
   type = map(object({
     display_name = string
     description  = optional(string)

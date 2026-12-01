@@ -11,40 +11,68 @@ variables:
   # Generic Boilerplate Variables Setup
   - name: is_hub
     order: 0
-    description: "Is this a hub configuration?"
+    description: "Is this unit part of the hub deployment? Leave false for a spoke."
     type: bool
     default: false
     confirm: true
   - name: tags
     order: 1
-    description: "Tags"
+    description: "Unit tags to write to local-tags.json. These override matching tags from parent scopes."
     type: map
     default: {}
     confirm: true
   # End - Generic Boilerplate Variables Setup
   - name: acm_enabled
     order: 2
-    description: "Enable ACM module dependency"
+    description: "Read the shared certificate ARN from an existing ACM unit?"
     type: bool
     default: false
     confirm: true
   - name: acm_path
     order: 3
-    description: "Path to ACM module dependency"
+    description: "Path from this unit to the dependency exporting acm_certificate_arn when acm_enabled is true."
     type: string
     default: "../acm"
     confirm: true
   - name: vpc_link_enabled
     order: 4
-    description: "Enable VPC Link module dependency (NLB)"
+    description: "Read the NLB ARN for the legacy REST VPC link from a dependency?"
     type: bool
     default: false
     confirm: true
   - name: vpc_link_path
     order: 5
-    description: "Path to VPC Link module dependency"
+    description: "Path from this unit to the NLB dependency exporting load_balancer_arn when vpc_link_enabled is true."
     type: string
     default: "../vpc-link"
+    confirm: true
+  - name: vpc_link_v2_enabled
+    order: 6
+    description: "Read the VPC ID and subnets for one named V2 link from a dependency?"
+    type: bool
+    default: false
+    confirm: true
+  - name: vpc_link_v2_path
+    order: 7
+    description: "Path from this unit to the dependency exporting vpc_id and the selected subnet list."
+    type: string
+    default: "../vpc"
+    confirm: true
+  - name: vpc_linkv2_subnet_type
+    order: 8
+    description: "Subnet list exported by the VPC dependency for the V2 link."
+    type: enum
+    default: "public"
+    options:
+      - "public"
+      - "private"
+      - "intra"
+    confirm: true
+  - name: vpc_linksv2_name
+    order: 9
+    description: "Key in vpc_links_v2 that receives the dependency network outputs."
+    type: string
+    default: "default"
     confirm: true
 
 hooks:

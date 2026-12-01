@@ -1,9 +1,18 @@
 locals {
   local_vars  = yamldecode(file("./inputs.yaml"))
   spoke_vars  = yamldecode(file(find_in_parent_folders("spoke-inputs.yaml")))
-  region_vars = yamldecode(file(find_in_parent_folders("region-inputs.yaml")))
   env_vars    = yamldecode(file(find_in_parent_folders("env-inputs.yaml")))
   global_vars = yamldecode(file(find_in_parent_folders("global-inputs.yaml")))
+  {{- if .vpc_link_v2_enabled }}
+
+  vpc_links_v2 = try(local.local_vars.api_gateway.vpc_links_v2, local.local_vars.vpc_links_v2, {})
+  dependency_vpc_link = try(
+    local.vpc_links_v2[{{ .vpc_linksv2_name | replace "${" "$${" | replace "%{" "%%{" | toJson }}],
+    local.local_vars.api_gateway.vpc_link_v2,
+    local.local_vars.vpc_link_v2,
+    {}
+  )
+  {{- end }}
 
   local_tags  = jsondecode(file("./local-tags.json"))
   spoke_tags  = jsondecode(file(find_in_parent_folders("spoke-tags.json")))
@@ -11,7 +20,7 @@ locals {
   env_tags    = jsondecode(file(find_in_parent_folders("env-tags.json")))
   global_tags = jsondecode(file(find_in_parent_folders("global-tags.json")))
 
-  # Cross Account variables
+  # The certificate helper requires aws.cross_account even for same-account units.
   cross_account              = try(local.local_vars.cross_account.enabled, local.local_vars.cross_account_acm, false)
   cross_account_alias        = try(local.local_vars.cross_account.alias, "cross_account")
   cross_account_region       = try(local.local_vars.cross_account.region, local.global_vars.default.region)
@@ -39,12 +48,21 @@ dependency "vpc_link_nlb" {
   config_path                             = "{{ .vpc_link_path }}"
   mock_outputs_allowed_terraform_commands = ["validate", "destroy"]
   mock_outputs = {
-    load_balancer_dns_name = "nlb-12345678901234567.elb.us-east-1.amazonaws.com"
-    load_balancer_arn      = "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/nlb-12345678901234567/12345678901234567"
+    load_balancer_arn = "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/net/shared-nlb/0123456789abcdef"
   }
 }
 {{ end }}
-# Generate cross-account AWS provider block when the module validates Route53 records in another account.
+{{ if .vpc_link_v2_enabled }}
+dependency "vpc" {
+  config_path                             = {{ .vpc_link_v2_path | replace "${" "$${" | replace "%{" "%%{" | toJson }}
+  mock_outputs_allowed_terraform_commands = ["validate", "destroy"]
+  mock_outputs = {
+    vpc_id = "vpc-0123456789abcdef0"
+    {{ .vpc_linkv2_subnet_type }}_subnets = ["subnet-0123456789abcdef0", "subnet-0123456789abcdef1"]
+  }
+}
+{{ end }}
+# Route 53 validation uses this provider when cross-account ACM is enabled.
 generate "provider_l" {
   path        = "provider.l.tf"
   if_exists   = "overwrite_terragrunt"
@@ -107,8 +125,17 @@ inputs = {
   rest_vpc_link_arn = {{ if $.vpc_link_enabled }}dependency.vpc_link_nlb.outputs.load_balancer_arn{{ else }}try(local.local_vars.api_gateway.rest_vpc_link_arn, local.local_vars.rest_vpc_link_arn, {{ .DefaultValue }}){{ end }}
   {{- else if eq .Name "apigw_domains" }}
   apigw_domains = try(local.local_vars.api_gateway.domains, local.local_vars.apigw_domains, [])
+  {{- else if eq .Name "security_policy" }}
+  security_policy = try(local.local_vars.security_policy, null)
   {{- else if eq .Name "http_vpc_link" }}
   http_vpc_link = try(local.local_vars.api_gateway.http_vpc_link, local.local_vars.http_vpc_link, {{ .DefaultValue }})
+  {{- else if and $.vpc_link_v2_enabled (eq .Name "vpc_links_v2") }}
+  vpc_links_v2 = merge(local.vpc_links_v2, {
+    {{ $.vpc_linksv2_name | replace "${" "$${" | replace "%{" "%%{" | toJson }} = local.dependency_vpc_link == null ? null : merge(local.dependency_vpc_link, {
+      vpc_id     = dependency.vpc.outputs.vpc_id
+      subnet_ids = dependency.vpc.outputs.{{ $.vpc_linkv2_subnet_type }}_subnets
+    })
+  })
   {{- else if eq .Name "vpc_links_v2" "portal_products" "portal_organization" }}
   {{ .Name }} = try(local.local_vars.api_gateway.{{ .Name }}, local.local_vars.{{ .Name }}, {})
   {{- else }}
