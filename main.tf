@@ -8,11 +8,6 @@
 #
 
 locals {
-  # APIGateway.11 policies that also accept TLS 1.2 clients.
-  public_rest_security_policies = {
-    REGIONAL = "SecurityPolicy_TLS13_1_2_PFS_PQ_2025_09"
-    EDGE     = "SecurityPolicy_TLS12_PFS_2025_EDGE"
-  }
   rest_domains = {
     for domain in var.apigw_domains : domain.domain_name => merge(domain, {
       endpoint_types = domain.endpoint_type != "" ? [domain.endpoint_type] : var.endpoint_config_types
@@ -25,7 +20,7 @@ locals {
     for name, domain in local.rest_domains : name => coalesce(
       domain.security_policy,
       var.security_policy,
-      try(local.public_rest_security_policies[one(domain.endpoint_types)], "TLS_1_2")
+      contains(domain.endpoint_types, "EDGE") ? "SecurityPolicy_TLS12_PFS_2025_EDGE" : "SecurityPolicy_TLS13_1_2_PFS_PQ_2025_09"
     )
   }
 }
@@ -40,7 +35,7 @@ resource "aws_apigatewayv2_domain_name" "this" {
     certificate_arn = each.value.acm_certificate_arn != "" ? each.value.acm_certificate_arn : (
       var.acm_certificate_arn != "" ? var.acm_certificate_arn : module.certificates.acm_certificate_arn
     )
-    security_policy = coalesce(each.value.security_policy, var.security_policy, "TLS_1_2")
+    security_policy = "TLS_1_2"
     endpoint_type   = each.value.endpoint_type != "" ? each.value.endpoint_type : var.endpoint_config_types[0]
     ip_address_type = each.value.ip_address_type
   }

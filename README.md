@@ -136,7 +136,7 @@ api_gateway: # (Optional) Preferred Terragrunt layout for API Gateway settings.
   zone: "example.com" # (Required) Base DNS zone appended to each custom domain.
 
   ## API Gateway custom domains
-  # Use a certificate in the API Region for Regional domains or in us-east-1 for edge-optimized domains.
+  # Use a certificate in the API Region for Regional and private domains or in us-east-1 for edge-optimized domains.
   # The mutual TLS fields below apply to version 2 domains. Use an ACM certificate that
   # needs no ownership verification certificate ARN, which this module cannot supply.
   #
@@ -144,8 +144,8 @@ api_gateway: # (Optional) Preferred Terragrunt layout for API Gateway settings.
     - domain_name: "api" # (Required) Host label. With the zone set to "example.com", the domain is "api.example.com".
       # version: 1 # (Optional) Custom domain type. Valid values are 1 (REST API) and 2 (HTTP API). Other values are ignored. Default: 1
       # acm_certificate_arn: "" # (Optional) Per-domain ACM certificate ARN. Falls back to the shared ARN, then the ACM helper. Default: ""
-      # endpoint_type: "REGIONAL" # (Optional) "REGIONAL" or "EDGE" for REST, "REGIONAL" for HTTP. When empty, use endpoint_config_types (its first entry for HTTP). Default: ""
-      # security_policy: "" # (Optional) Per-domain TLS policy. Takes precedence over the shared security_policy. Default: use the shared or endpoint-specific policy.
+      # endpoint_type: "REGIONAL" # (Optional) "REGIONAL", "EDGE", or "PRIVATE" for REST, "REGIONAL" for HTTP. When empty, use endpoint_config_types (its first entry for HTTP). Default: ""
+      # security_policy: "" # (Optional) REST policy override. HTTP accepts only "TLS_1_2". Default: inherit the REST policy or use the endpoint default.
       # endpoint_access_mode: "BASIC" # (Optional) Enhanced REST policies only. Use BASIC for migration or STRICT after validating traffic. Default: BASIC for enhanced policies, otherwise unset.
       # ip_address_type: "ipv4" # (Optional) HTTP domain address type. Valid values are "ipv4" and "dualstack". Default: "ipv4"
       # mutual_tls: # (Optional) Mutual TLS settings for HTTP domains. Default: {}
@@ -247,15 +247,15 @@ api_gateway: # (Optional) Preferred Terragrunt layout for API Gateway settings.
 # A domain's endpoint_type takes precedence. Its effective endpoint type selects the
 # REST certificate field and default TLS policy. HTTP domains require REGIONAL.
 #
-# endpoint_config_types: # (Optional) Default endpoint types. Use "REGIONAL" or "EDGE" for REST and "REGIONAL" for HTTP. Default: ["REGIONAL"]
+# endpoint_config_types: # (Optional) Default endpoint types. Use "REGIONAL", "EDGE", or "PRIVATE" for REST and "REGIONAL" for HTTP. Default: ["REGIONAL"]
   # - "REGIONAL"
 
 ## Shared TLS policy
-# When empty, Regional REST uses SecurityPolicy_TLS13_1_2_PFS_PQ_2025_09 and
-# edge-optimized REST uses SecurityPolicy_TLS12_PFS_2025_EDGE. Both satisfy
-# Security Hub APIGateway.11. HTTP and private domains use TLS_1_2.
+# Regional and private REST default to SecurityPolicy_TLS13_1_2_PFS_PQ_2025_09.
+# Edge-optimized REST defaults to SecurityPolicy_TLS12_PFS_2025_EDGE.
+# HTTP domains always use TLS_1_2, including in stacks with a shared REST policy.
 #
-# security_policy: "" # (Optional) Shared TLS policy override. Use a policy supported by each domain that inherits it. Default: select by endpoint type.
+# security_policy: "" # (Optional) Shared REST custom-domain TLS policy override. Default: select an enhanced policy by endpoint type.
 
 # cloudwatch_role_enabled: true # (Optional) Create the IAM role and API Gateway account setting for CloudWatch logging. Default: true
 
@@ -479,16 +479,26 @@ named V2 link.
 
 | Custom domain | Default policy |
 | --- | --- |
-| Regional REST | `SecurityPolicy_TLS13_1_2_PFS_PQ_2025_09` |
+| Regional or private REST | `SecurityPolicy_TLS13_1_2_PFS_PQ_2025_09` |
 | Edge-optimized REST | `SecurityPolicy_TLS12_PFS_2025_EDGE` |
-| HTTP or private REST | `TLS_1_2` |
+| HTTP | `TLS_1_2` |
 
-Both public REST defaults satisfy Security Hub CSPM control APIGateway.11 and accept TLS 1.2 and 1.3.
-AWS documents a failed finding for domains attached to HTTP APIs, which require `TLS_1_2`.
+Both REST defaults are on the Security Hub CSPM APIGateway.11 allowlist and accept TLS 1.2 and 1.3.
+HTTP APIs require the policy named `TLS_1_2`, which accepts TLS 1.2 and 1.3 connections.
+Security Hub reports a failed APIGateway.11 finding for custom domains attached to HTTP APIs.
+AWS documents suppression for a legitimate HTTP API use case.
 [Security Hub control APIGateway.11](https://docs.aws.amazon.com/securityhub/latest/userguide/apigateway-controls.html#apigateway-11)
 · [Supported endpoint policies](https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-security-policies-list.html)
+· [HTTP API security policy](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-ciphers.html)
 
-A domain's `security_policy` overrides the top-level `security_policy`. Leave both empty for automatic selection.
+AWS lists enhanced policies for private REST custom domains in its endpoint policy table.
+Its private-domain guide still describes a fixed legacy policy. A provider acceptance test reports
+creating a private domain with an enhanced TLS 1.3 policy. Verify the selected policy and client
+connectivity in the target Region before migrating an existing private domain.
+[Private domain considerations](https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-private-custom-domains.html)
+· [Provider acceptance test](https://github.com/hashicorp/terraform-provider-aws/pull/46920)
+
+A REST domain's `security_policy` overrides the top-level `security_policy`. Leave both empty for automatic selection.
 Older generated `terragrunt.hcl` files may pass `TLS_1_2` explicitly as the fallback. Set
 `security_policy: ""` in their `inputs.yaml` or refresh the scaffold to adopt the new defaults.
 Before upgrading a REST domain shared with an HTTP API or using mutual TLS, pin that domain to
@@ -900,7 +910,7 @@ Available targets:
 | <a name="input_portal_organization"></a> [portal\_organization](#input\_portal\_organization) | (Optional) AWS API Portal organization settings for delegated administrators, RAM sharing and regional discovery. Default: {} | <pre>object({<br/>    delegated_administrator_account_ids = optional(set(string), [])<br/>    enable_ram_sharing                  = optional(bool, false)<br/>    discovery = optional(object({<br/>      sources           = set(string)<br/>      features          = optional(set(string), [])<br/>      manage_enablement = optional(bool, false)<br/>      include = optional(object({<br/>        organizational_unit_ids = optional(set(string), [])<br/>        account_ids             = optional(set(string), [])<br/>      }))<br/>      exclude = optional(object({<br/>        organizational_unit_ids = optional(set(string), [])<br/>        account_ids             = optional(set(string), [])<br/>        resource_arns           = optional(set(string), [])<br/>      }))<br/>    }))<br/>  })</pre> | `{}` | no |
 | <a name="input_portal_products"></a> [portal\_products](#input\_portal\_products) | (Optional) AWS API Portal products with managed API membership and RAM sharing, keyed by a stable name. Default: {} | <pre>map(object({<br/>    display_name = string<br/>    description  = optional(string)<br/>    membership = optional(object({<br/>      managed_api_ids = set(string)<br/>    }))<br/>    ram_share = optional(object({<br/>      name                      = optional(string)<br/>      principals                = map(string)<br/>      allow_external_principals = optional(bool, false)<br/>    }))<br/>  }))</pre> | `{}` | no |
 | <a name="input_rest_vpc_link_arn"></a> [rest\_vpc\_link\_arn](#input\_rest\_vpc\_link\_arn) | (Optional) Network Load Balancer ARN used to create a REST VPC link V1. Default: "" | `string` | `""` | no |
-| <a name="input_security_policy"></a> [security\_policy](#input\_security\_policy) | (Optional) Shared TLS policy override. An empty string selects an APIGateway.11 policy for public REST domains and TLS\_1\_2 for HTTP and private domains. | `string` | `""` | no |
+| <a name="input_security_policy"></a> [security\_policy](#input\_security\_policy) | (Optional) Shared REST custom-domain TLS policy override. An empty string selects an enhanced policy by endpoint type. HTTP domains always use TLS\_1\_2. | `string` | `""` | no |
 | <a name="input_spoke_def"></a> [spoke\_def](#input\_spoke\_def) | Spoke ID Number, must be a 3 digit number | `string` | `"001"` | no |
 | <a name="input_vpc_links_v2"></a> [vpc\_links\_v2](#input\_vpc\_links\_v2) | (Optional) Named VPC links V2 for REST and HTTP APIs, keyed by AWS link name. Default: {} | <pre>map(object({<br/>    subnet_ids         = set(string)<br/>    vpc_id             = optional(string)<br/>    security_group_ids = optional(set(string), [])<br/>    security_groups    = optional(list(string), [])<br/>  }))</pre> | `{}` | no |
 

@@ -47,7 +47,7 @@ run "rest_tls_policy_defaults_follow_each_endpoint_type" {
       aws_api_gateway_domain_name.this["regional"].security_policy == "SecurityPolicy_TLS13_1_2_PFS_PQ_2025_09" &&
       aws_api_gateway_domain_name.this["edge"].security_policy == "SecurityPolicy_TLS12_PFS_2025_EDGE"
     )
-    error_message = "Default REST custom domains must select the APIGateway.11 policy for their own endpoint type."
+    error_message = "Public REST custom domains must select the APIGateway.11 policy for their own endpoint type."
   }
 
   assert {
@@ -60,10 +60,10 @@ run "rest_tls_policy_defaults_follow_each_endpoint_type" {
 
   assert {
     condition = (
-      aws_api_gateway_domain_name.this["private"].security_policy == "TLS_1_2" &&
-      aws_api_gateway_domain_name.this["private"].endpoint_access_mode == null
+      aws_api_gateway_domain_name.this["private"].security_policy == "SecurityPolicy_TLS13_1_2_PFS_PQ_2025_09" &&
+      aws_api_gateway_domain_name.this["private"].endpoint_access_mode == "BASIC"
     )
-    error_message = "Private REST custom domains must retain TLS_1_2 and leave the access mode unset by default."
+    error_message = "Private REST custom domains must default to an enhanced policy supporting TLS 1.2 and 1.3 with BASIC endpoint access mode."
   }
 
   assert {
@@ -137,13 +137,20 @@ run "explicit_shared_policy_and_domain_override" {
   }
 }
 
-run "shared_enhanced_policy_with_http_domain_override" {
+run "shared_enhanced_policy_applies_only_to_rest_domains" {
   command = plan
 
   variables {
     security_policy = "SecurityPolicy_TLS13_1_3_2025_09"
     apigw_domains = [
       { domain_name = "rest" },
+      {
+        domain_name = "http-mtls"
+        version     = 2
+        mutual_tls = {
+          truststore_uri = "s3://example-bucket/truststore.pem"
+        }
+      },
       {
         domain_name     = "http"
         version         = 2
@@ -155,10 +162,18 @@ run "shared_enhanced_policy_with_http_domain_override" {
   assert {
     condition = (
       aws_api_gateway_domain_name.this["rest"].security_policy == "SecurityPolicy_TLS13_1_3_2025_09" &&
-      aws_api_gateway_domain_name.this["rest"].endpoint_access_mode == "BASIC" &&
-      one(aws_apigatewayv2_domain_name.this["http"].domain_name_configuration).security_policy == "TLS_1_2"
+      aws_api_gateway_domain_name.this["rest"].endpoint_access_mode == "BASIC"
     )
-    error_message = "A mixed deployment must honor the shared enhanced REST policy and a per-domain HTTP override."
+    error_message = "The REST domain must inherit the shared enhanced security policy."
+  }
+
+  assert {
+    condition = (
+      one(aws_apigatewayv2_domain_name.this["http"].domain_name_configuration).security_policy == "TLS_1_2" &&
+      one(aws_apigatewayv2_domain_name.this["http-mtls"].domain_name_configuration).security_policy == "TLS_1_2" &&
+      one(aws_apigatewayv2_domain_name.this["http-mtls"].mutual_tls_authentication).truststore_uri == "s3://example-bucket/truststore.pem"
+    )
+    error_message = "HTTP domains must use TLS_1_2 with or without an explicit policy and preserve the configured mutual TLS truststore."
   }
 }
 
@@ -184,6 +199,20 @@ run "http_domain_rejects_endpoint_access_mode" {
       domain_name          = "http"
       version              = 2
       endpoint_access_mode = "BASIC"
+    }]
+  }
+
+  expect_failures = [var.apigw_domains]
+}
+
+run "http_domain_rejects_unsupported_policy" {
+  command = plan
+
+  variables {
+    apigw_domains = [{
+      domain_name     = "http"
+      version         = 2
+      security_policy = "SecurityPolicy_TLS13_1_3_2025_09"
     }]
   }
 

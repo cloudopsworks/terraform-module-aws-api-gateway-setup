@@ -17,7 +17,7 @@ variable "name_prefix" {
 # api_gateway: # (Optional) Preferred Terragrunt layout for API Gateway settings.
 #
 ##   API Gateway custom domains
-#   Use a certificate in the API Region for Regional domains or in us-east-1 for edge-optimized domains.
+#   Use a certificate in the API Region for Regional and private domains or in us-east-1 for edge-optimized domains.
 #   The mutual TLS fields below apply to version 2 domains. Use an ACM certificate that
 #   needs no ownership verification certificate ARN, which this module cannot supply.
 #
@@ -25,8 +25,8 @@ variable "name_prefix" {
 #     - domain_name: "api" # (Required) Host label. With the zone set to "example.com", the domain is "api.example.com".
 #       version: 1 # (Optional) Custom domain type. Valid values are 1 (REST API) and 2 (HTTP API). Other values are ignored. Default: 1
 #       acm_certificate_arn: "" # (Optional) Per-domain ACM certificate ARN. Falls back to the shared ARN, then the ACM helper. Default: ""
-#       endpoint_type: "REGIONAL" # (Optional) "REGIONAL" or "EDGE" for REST, "REGIONAL" for HTTP. When empty, use endpoint_config_types (its first entry for HTTP). Default: ""
-#       security_policy: "" # (Optional) Per-domain TLS policy. Takes precedence over the shared security_policy. Default: use the shared or endpoint-specific policy.
+#       endpoint_type: "REGIONAL" # (Optional) "REGIONAL", "EDGE", or "PRIVATE" for REST, "REGIONAL" for HTTP. When empty, use endpoint_config_types (its first entry for HTTP). Default: ""
+#       security_policy: "" # (Optional) REST policy override. HTTP accepts only "TLS_1_2". Default: inherit the REST policy or use the endpoint default.
 #       endpoint_access_mode: "BASIC" # (Optional) Enhanced REST policies only. Use BASIC for migration or STRICT after validating traffic. Default: BASIC for enhanced policies, otherwise unset.
 #       ip_address_type: "ipv4" # (Optional) HTTP domain address type. Valid values are "ipv4" and "dualstack". Default: "ipv4"
 #       mutual_tls: # (Optional) Mutual TLS settings for HTTP domains. Default: {}
@@ -58,6 +58,13 @@ variable "apigw_domains" {
     ])
     error_message = "Set endpoint_access_mode only on REST domains (version 1) and use BASIC or STRICT."
   }
+
+  validation {
+    condition = alltrue([
+      for domain in var.apigw_domains : domain.version != 2 || contains(["", "TLS_1_2"], domain.security_policy)
+    ])
+    error_message = "HTTP API custom domains (version 2) only support TLS_1_2. Omit the per-domain security_policy or set it to TLS_1_2."
+  }
 }
 
 # api_gateway: # (Optional) Preferred Terragrunt layout for API Gateway settings.
@@ -83,7 +90,7 @@ variable "acm_certificate_arn" {
 # A domain's endpoint_type takes precedence. Its effective endpoint type selects the
 # REST certificate field and default TLS policy. HTTP domains require REGIONAL.
 #
-# endpoint_config_types: # (Optional) Default endpoint types. Use "REGIONAL" or "EDGE" for REST and "REGIONAL" for HTTP. Default: ["REGIONAL"]
+# endpoint_config_types: # (Optional) Default endpoint types. Use "REGIONAL", "EDGE", or "PRIVATE" for REST and "REGIONAL" for HTTP. Default: ["REGIONAL"]
 #   - "REGIONAL"
 variable "endpoint_config_types" {
   description = "(Optional) Default endpoint types for API Gateway custom domains. Default: [\"REGIONAL\"]"
@@ -93,13 +100,13 @@ variable "endpoint_config_types" {
 }
 
 ## Shared TLS policy
-# When empty, Regional REST uses SecurityPolicy_TLS13_1_2_PFS_PQ_2025_09 and
-# edge-optimized REST uses SecurityPolicy_TLS12_PFS_2025_EDGE. Both satisfy
-# Security Hub APIGateway.11. HTTP and private domains use TLS_1_2.
+# Regional and private REST default to SecurityPolicy_TLS13_1_2_PFS_PQ_2025_09.
+# Edge-optimized REST defaults to SecurityPolicy_TLS12_PFS_2025_EDGE.
+# HTTP domains always use TLS_1_2, including in stacks with a shared REST policy.
 #
-# security_policy: "" # (Optional) Shared TLS policy override. Use a policy supported by each domain that inherits it. Default: select by endpoint type.
+# security_policy: "" # (Optional) Shared REST custom-domain TLS policy override. Default: select an enhanced policy by endpoint type.
 variable "security_policy" {
-  description = "(Optional) Shared TLS policy override. An empty string selects an APIGateway.11 policy for public REST domains and TLS_1_2 for HTTP and private domains."
+  description = "(Optional) Shared REST custom-domain TLS policy override. An empty string selects an enhanced policy by endpoint type. HTTP domains always use TLS_1_2."
   type        = string
   default     = ""
   nullable    = false
