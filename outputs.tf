@@ -56,7 +56,7 @@ output "apigw_http_vpc_link_id" {
 }
 
 output "apigw_vpc_links_v2" {
-  description = "Named VPC links V2 for REST and HTTP APIs, keyed by link name, with each link's ID, name, and attached security group IDs."
+  description = "VPC links V2 indexed by their configured keys, with each link's ID, AWS name, and attached security group IDs."
   value = {
     for key, link in aws_apigatewayv2_vpc_link.named : key => {
       id                 = link.id

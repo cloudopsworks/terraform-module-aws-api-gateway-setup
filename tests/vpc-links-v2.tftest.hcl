@@ -161,8 +161,9 @@ run "multiple_named_links" {
       aws_apigatewayv2_vpc_link.named[name].subnet_ids == toset(network.subnet_ids) &&
       aws_apigatewayv2_vpc_link.named[name].security_group_ids == toset(network.security_group_ids) &&
       output.apigw_vpc_links_v2[name].security_group_ids == toset(network.security_group_ids) &&
-      aws_apigatewayv2_vpc_link.named[name].tags["Name"] == name &&
-      output.apigw_vpc_links_v2[name].name == name &&
+      aws_apigatewayv2_vpc_link.named[name].name == "${name}-${local.system_name}" &&
+      aws_apigatewayv2_vpc_link.named[name].tags["Name"] == aws_apigatewayv2_vpc_link.named[name].name &&
+      output.apigw_vpc_links_v2[name].name == aws_apigatewayv2_vpc_link.named[name].name &&
       output.apigw_vpc_links_v2[name].id == aws_apigatewayv2_vpc_link.named[name].id
     ])
     error_message = "Each key must return its own link with the requested network and name."

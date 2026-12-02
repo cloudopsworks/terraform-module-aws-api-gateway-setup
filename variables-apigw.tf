@@ -151,7 +151,7 @@ variable "http_vpc_link" {
 #   and outbound IPv4 TCP on ports 1 to 65535.
 #
 #   vpc_links_v2: # (Optional) Named VPC links V2 for REST and HTTP APIs. Default: {}
-#     orders: # (Required) Example link name and Terraform key. Use a nonempty key without surrounding whitespace.
+#     orders: # (Required) Link key used in the AWS name <key>-<system_name>. Use a nonempty key without surrounding whitespace.
 #       subnet_ids: # (Required) Subnets in one VPC for the link interfaces. The VPC dependency supplies these for its selected link.
 #         - "subnet-0123456789abcdef0"
 #       vpc_id: "vpc-0123456789abcdef0" # (Optional) Expected VPC when resolving or creating groups. Default: inferred from a link subnet.
@@ -161,7 +161,7 @@ variable "http_vpc_link" {
 #         - "api-link"
 #
 ##   VPC dependency shorthand
-#   Prefer an entry in vpc_links_v2 using the selected link name. When that entry is
+#   Prefer an entry in vpc_links_v2 using the selected link key. When that entry is
 #   absent and the VPC dependency is enabled, the scaffold checks api_gateway.vpc_link_v2,
 #   then the top-level vpc_link_v2. The dependency supplies vpc_id and subnet_ids.
 #
@@ -176,7 +176,7 @@ variable "http_vpc_link" {
 # vpc_links_v2: {} # (Optional) Same named links as api_gateway.vpc_links_v2. Default: {}
 # vpc_link_v2: {} # (Optional) Top-level Terragrunt shorthand for the VPC dependency. Default: {}
 variable "vpc_links_v2" {
-  description = "(Optional) Named VPC links V2 for REST and HTTP APIs, keyed by AWS link name. Default: {}"
+  description = "(Optional) VPC links V2 for REST and HTTP APIs. Each AWS link name is the configured key followed by the full system name. Default: {}"
   type = map(object({
     subnet_ids         = set(string)
     vpc_id             = optional(string)
@@ -188,7 +188,7 @@ variable "vpc_links_v2" {
 
   validation {
     condition     = alltrue([for name in keys(var.vpc_links_v2) : name != "" && name == trimspace(name)])
-    error_message = "VPC link V2 names must be nonempty and have no leading or trailing whitespace."
+    error_message = "VPC link V2 keys must be nonempty and have no leading or trailing whitespace."
   }
 
   validation {

@@ -140,7 +140,7 @@ resource "aws_vpc_security_group_egress_rule" "named_link" {
 resource "aws_apigatewayv2_vpc_link" "named" {
   for_each = var.vpc_links_v2
 
-  name       = each.key
+  name       = "${each.key}-${local.system_name}"
   subnet_ids = each.value.subnet_ids
   security_group_ids = setunion(
     each.value.security_group_ids,
@@ -148,5 +148,5 @@ resource "aws_apigatewayv2_vpc_link" "named" {
     # Attach the managed group after its outbound rule is ready.
     try([aws_vpc_security_group_egress_rule.named_link[each.key].security_group_id], [])
   )
-  tags = merge({ Name = each.key }, local.all_tags)
+  tags = merge({ Name = "${each.key}-${local.system_name}" }, local.all_tags)
 }

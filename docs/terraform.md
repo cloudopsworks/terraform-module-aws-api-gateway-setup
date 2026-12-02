@@ -78,7 +78,7 @@
 | <a name="input_rest_vpc_link_arn"></a> [rest\_vpc\_link\_arn](#input\_rest\_vpc\_link\_arn) | (Optional) Network Load Balancer ARN used to create a REST VPC link V1. Default: "" | `string` | `""` | no |
 | <a name="input_security_policy"></a> [security\_policy](#input\_security\_policy) | (Optional) Shared REST custom-domain TLS policy override. An empty string selects an enhanced policy by endpoint type. HTTP domains always use TLS\_1\_2. | `string` | `""` | no |
 | <a name="input_spoke_def"></a> [spoke\_def](#input\_spoke\_def) | Spoke ID Number, must be a 3 digit number | `string` | `"001"` | no |
-| <a name="input_vpc_links_v2"></a> [vpc\_links\_v2](#input\_vpc\_links\_v2) | (Optional) Named VPC links V2 for REST and HTTP APIs, keyed by AWS link name. Default: {} | <pre>map(object({<br/>    subnet_ids         = set(string)<br/>    vpc_id             = optional(string)<br/>    security_group_ids = optional(set(string), [])<br/>    security_groups    = optional(list(string), [])<br/>  }))</pre> | `{}` | no |
+| <a name="input_vpc_links_v2"></a> [vpc\_links\_v2](#input\_vpc\_links\_v2) | (Optional) VPC links V2 for REST and HTTP APIs. Each AWS link name is the configured key followed by the full system name. Default: {} | <pre>map(object({<br/>    subnet_ids         = set(string)<br/>    vpc_id             = optional(string)<br/>    security_group_ids = optional(set(string), [])<br/>    security_groups    = optional(list(string), [])<br/>  }))</pre> | `{}` | no |
 
 ## Outputs
 
@@ -91,7 +91,7 @@
 | <a name="output_apigw_rest_vpc_link_id"></a> [apigw\_rest\_vpc\_link\_id](#output\_apigw\_rest\_vpc\_link\_id) | ID of the REST API VPC Link, null when rest\_vpc\_link\_arn is empty |
 | <a name="output_apigw_rest_vpc_link_name"></a> [apigw\_rest\_vpc\_link\_name](#output\_apigw\_rest\_vpc\_link\_name) | Name of the REST API VPC Link, null when rest\_vpc\_link\_arn is empty |
 | <a name="output_apigw_role_arn"></a> [apigw\_role\_arn](#output\_apigw\_role\_arn) | ARN of the API Gateway CloudWatch logging IAM role, null when cloudwatch\_role\_enabled is false |
-| <a name="output_apigw_vpc_links_v2"></a> [apigw\_vpc\_links\_v2](#output\_apigw\_vpc\_links\_v2) | Named VPC links V2 for REST and HTTP APIs, keyed by link name, with each link's ID, name, and attached security group IDs. |
+| <a name="output_apigw_vpc_links_v2"></a> [apigw\_vpc\_links\_v2](#output\_apigw\_vpc\_links\_v2) | VPC links V2 indexed by their configured keys, with each link's ID, AWS name, and attached security group IDs. |
 | <a name="output_client_certificates"></a> [client\_certificates](#output\_client\_certificates) | API Gateway client certificates keyed by identifier, with ARN, creation and expiration dates, and PEM-encoded public certificate |
 | <a name="output_portal_organization_discovery_arn"></a> [portal\_organization\_discovery\_arn](#output\_portal\_organization\_discovery\_arn) | ARN of the regional API Portal organization discovery configuration, or null when omitted. |
 | <a name="output_portal_products"></a> [portal\_products](#output\_portal\_products) | API Portal products keyed by configured product key, with the product ID, product ARN, and optional RAM share ARN. |

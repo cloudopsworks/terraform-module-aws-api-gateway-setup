@@ -143,7 +143,7 @@ usage: |-
     # and outbound IPv4 TCP on ports 1 to 65535.
     #
     # vpc_links_v2: # (Optional) Named VPC links V2 for REST and HTTP APIs. Default: {}
-      # orders: # (Required) Example link name and Terraform key. Use a nonempty key without surrounding whitespace.
+      # orders: # (Required) Link key used in the AWS name <key>-<system_name>. Use a nonempty key without surrounding whitespace.
         # subnet_ids: # (Required) Subnets in one VPC for the link interfaces. The VPC dependency supplies these for its selected link.
           # - "subnet-0123456789abcdef0"
         # vpc_id: "vpc-0123456789abcdef0" # (Optional) Expected VPC when resolving or creating groups. Default: inferred from a link subnet.
@@ -153,7 +153,7 @@ usage: |-
           # - "api-link"
     #
     ## VPC dependency shorthand
-    # Prefer an entry in vpc_links_v2 using the selected link name. When that entry is
+    # Prefer an entry in vpc_links_v2 using the selected link key. When that entry is
     # absent and the VPC dependency is enabled, the scaffold checks api_gateway.vpc_link_v2,
     # then the top-level vpc_link_v2. The dependency supplies vpc_id and subnet_ids.
     #
@@ -542,8 +542,10 @@ examples: |-
 
   ### Named VPC links V2 for REST and HTTP APIs
 
-  Each key in `api_gateway.vpc_links_v2` is the AWS link name. Use a stable
-  name and select the link by key from the downstream API stack.
+  The module names each AWS link `<key>-<system_name>`. For example, when
+  `local.system_name` is `platform-test-test-001-usea1`, the `orders` entry
+  creates `orders-platform-test-test-001-usea1`. Downstream stacks select it
+  with `apigw_vpc_links_v2["orders"]`. Its `.name` output contains the full AWS name.
 
   ```yaml
   api_gateway:
