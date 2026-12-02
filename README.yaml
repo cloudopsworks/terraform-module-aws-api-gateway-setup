@@ -566,12 +566,16 @@ examples: |-
   Use the EC2 group name in `security_groups`. IDs go in `security_group_ids`.
   Duplicate IDs attach once. [AWS provider security group lookup](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/security_group)
 
-  For `billing`, both group lists are omitted. The module creates a dedicated
-  security group with no inbound rules and outbound IPv4 TCP on ports 1–65535.
+  For `billing`, both group lists are omitted. The module creates the security group
+  `apigw-vpc-link-billing-<system_name>` with no inbound rules and outbound IPv4 TCP on ports 1–65535.
   An empty pair of lists has the same effect. To restrict egress to a backend
   CIDR or port, supply a group with those rules. Backend owners can allow
   traffic on their listener port from the groups returned in
   `apigw_vpc_links_v2["billing"].security_group_ids`.
+
+  Upgrading from a generated group name replaces the managed security group and its V2 link.
+  Update API integrations and backend ingress rules that reference the old IDs.
+  [Security group naming](https://github.com/hashicorp/terraform-provider-aws/blob/v6.43.0/internal/service/ec2/vpc_security_group.go#L72-L95) · [VPC link V2 immutability](https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-vpc-links-v2.html)
 
   Use subnets in supported Availability Zones in a single VPC for each link.
   Group lookup and creation read one subnet with `ec2:DescribeSubnets`. When

@@ -119,10 +119,10 @@ data "aws_security_group" "named_link" {
 resource "aws_security_group" "named_link" {
   for_each = local.named_links_with_managed_group
 
-  name_prefix = "apigw-vpc-link-"
+  name        = "apigw-vpc-link-${each.key}-${local.system_name}"
   description = "Security group for API Gateway VPC link V2"
   vpc_id      = data.aws_subnet.named_link[each.key].vpc_id
-  tags        = merge({ Name = "apigw-vpc-link-${each.key}" }, local.all_tags)
+  tags        = merge({ Name = "apigw-vpc-link-${each.key}-${local.system_name}" }, local.all_tags)
 }
 
 resource "aws_vpc_security_group_egress_rule" "named_link" {

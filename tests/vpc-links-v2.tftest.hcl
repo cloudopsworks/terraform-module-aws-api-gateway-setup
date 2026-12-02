@@ -251,11 +251,17 @@ run "named_links_generate_separate_groups" {
       toset(keys(aws_security_group.named_link)) == toset(["billing", "orders"]) &&
       length(data.aws_security_group.named_link) == 0 &&
       aws_security_group.named_link["orders"].vpc_id == "vpc-0123456789abcdef0" &&
-      aws_security_group.named_link["billing"].vpc_id == var.vpc_links_v2["billing"].vpc_id &&
-      aws_security_group.named_link["orders"].tags["Name"] == "apigw-vpc-link-orders" &&
-      aws_security_group.named_link["billing"].tags["Name"] == "apigw-vpc-link-billing"
+      aws_security_group.named_link["billing"].vpc_id == var.vpc_links_v2["billing"].vpc_id
     )
     error_message = "Omitted, null and empty selections must create a distinct group per link in its subnet's VPC."
+  }
+
+  assert {
+    condition = alltrue([
+      for key, group in aws_security_group.named_link :
+      group.name == "apigw-vpc-link-${key}-${local.system_name}" && group.tags["Name"] == group.name
+    ])
+    error_message = "Each managed group's EC2 name and default Name tag must include the link key and full system name."
   }
 
   assert {
