@@ -15,7 +15,7 @@ locals {
 }
 
 module "certificates" {
-  source = "git::https://github.com/cloudopsworks/terraform-module-aws-acm-certificate.git?ref=v1.3.6"
+  source = "git::https://github.com/cloudopsworks/terraform-module-aws-acm-certificate.git?ref=v1.4.0"
   providers = {
     aws               = aws
     aws.cross_account = aws.cross_account
