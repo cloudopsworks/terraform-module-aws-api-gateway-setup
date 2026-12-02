@@ -1,6 +1,7 @@
 locals {
   local_vars  = yamldecode(file("./inputs.yaml"))
   spoke_vars  = yamldecode(file(find_in_parent_folders("spoke-inputs.yaml")))
+  region_vars = yamldecode(file(find_in_parent_folders("region-inputs.yaml")))
   env_vars    = yamldecode(file(find_in_parent_folders("env-inputs.yaml")))
   global_vars = yamldecode(file(find_in_parent_folders("global-inputs.yaml")))
   {{- if .vpc_link_v2_enabled }}

@@ -82,7 +82,8 @@ terragrunt apply
 
 The scaffold writes `terragrunt.hcl`, `inputs.yaml`, and `local-tags.json`.
 The unit reads `org` from the parent `env-inputs.yaml` and `spoke` from
-`spoke-inputs.yaml`. It merges the global, environment, Region, spoke and local
+`spoke-inputs.yaml`. It loads the parent `region-inputs.yaml` into
+`local.region_vars`. It merges the global, environment, Region, spoke and local
 `*-tags.json` files in that order. A more specific value wins for the same key.
 
 The parent configuration supplies the primary AWS provider. For AWSCC the
@@ -321,6 +322,7 @@ This is the scaffold output for the three-dependency command above. `MODULE_REF`
 locals {
   local_vars  = yamldecode(file("./inputs.yaml"))
   spoke_vars  = yamldecode(file(find_in_parent_folders("spoke-inputs.yaml")))
+  region_vars = yamldecode(file(find_in_parent_folders("region-inputs.yaml")))
   env_vars    = yamldecode(file(find_in_parent_folders("env-inputs.yaml")))
   global_vars = yamldecode(file(find_in_parent_folders("global-inputs.yaml")))
 

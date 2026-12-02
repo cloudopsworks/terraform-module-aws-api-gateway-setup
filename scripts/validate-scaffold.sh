@@ -40,6 +40,7 @@ default:
   sts_role_arn: arn:aws:iam::111122223333:role/Test
 YAML
 echo 'org: {}' > "$fixture/env-inputs.yaml"
+echo 'region: eu-west-1' > "$fixture/region-inputs.yaml"
 echo 'spoke: "001"' > "$fixture/spoke-inputs.yaml"
 
 cd "$fixture/defaults"
@@ -56,7 +57,9 @@ if ! grep -q '^api_gateway:' inputs.yaml || grep -Eq '^(domain_zone|apigw_domain
   exit 1
 fi
 terragrunt render --json --non-interactive | jq -e '
+  .locals.region_vars.region as $region |
   .inputs |
+  $region == "eu-west-1" and
   .domain_zone == "example.com" and
   .cross_account_acm == false and
   has("security_policy") and .security_policy == null and
