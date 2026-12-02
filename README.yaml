@@ -56,7 +56,8 @@ usage: |-
 
   The scaffold writes `terragrunt.hcl`, `inputs.yaml`, and `local-tags.json`.
   The unit reads `org` from the parent `env-inputs.yaml` and `spoke` from
-  `spoke-inputs.yaml`. It merges the global, environment, Region, spoke and local
+  `spoke-inputs.yaml`. It loads the parent `region-inputs.yaml` into
+  `local.region_vars`. It merges the global, environment, Region, spoke and local
   `*-tags.json` files in that order. A more specific value wins for the same key.
 
   The parent configuration supplies the primary AWS provider. For AWSCC the
@@ -76,7 +77,7 @@ usage: |-
   | `acm_enabled`, `acm_path` | `false`, `../acm` | Reads the shared certificate ARN from the dependency output `acm_certificate_arn`. A domain can still supply its own certificate. |
   | `vpc_link_enabled`, `vpc_link_path` | `false`, `../vpc-link` | Reads the NLB dependency output `load_balancer_arn` for the legacy REST VPC link V1. |
   | `vpc_link_v2_enabled`, `vpc_link_v2_path` | `false`, `../vpc` | Reads `vpc_id` and the selected subnet output from a VPC unit for one named V2 link. |
-  | `vpc_linksv2_name`, `vpc_linkv2_subnet_type` | `default`, `public` | Selects the link key and subnet family. Use `private`, `intra`, or `public` to read `private_subnets`, `intra_subnets`, or `public_subnets`. |
+  | `vpc_linksv2_name`, `vpc_linkv2_subnet_type` | `default`, `private` | Selects the link key and subnet family. Use `private` to read `private_subnets` or `intra` to read `intra_subnets`. |
 
   Each dependency is independent. This example uses all three and selects the
   private subnets of `../vpc` for the `orders` V2 link. Dependency paths are
@@ -274,8 +275,8 @@ usage: |-
   # defaults to "../vpc-link".
   # Pass --var vpc_link_v2_enabled=true to take the VPC ID and subnets for one named
   # link from vpc_link_v2_path (default "../vpc"). Set vpc_linksv2_name to the link
-  # key (default "default") and vpc_linkv2_subnet_type to public, private, or intra
-  # (default "public"). Set its groups under api_gateway.vpc_links_v2 using that key.
+  # key (default "default") and vpc_linkv2_subnet_type to private or intra
+  # (default "private"). Set its groups under api_gateway.vpc_links_v2 using that key.
   # All three dependency flags default to false.
   #
 
@@ -295,6 +296,7 @@ usage: |-
   locals {
     local_vars  = yamldecode(file("./inputs.yaml"))
     spoke_vars  = yamldecode(file(find_in_parent_folders("spoke-inputs.yaml")))
+    region_vars = yamldecode(file(find_in_parent_folders("region-inputs.yaml")))
     env_vars    = yamldecode(file(find_in_parent_folders("env-inputs.yaml")))
     global_vars = yamldecode(file(find_in_parent_folders("global-inputs.yaml")))
 
