@@ -173,8 +173,8 @@ api_gateway: # (Optional) Preferred Terragrunt layout for API Gateway settings.
 # defaults to "../vpc-link".
 # Pass --var vpc_link_v2_enabled=true to take the VPC ID and subnets for one named
 # link from vpc_link_v2_path (default "../vpc"). Set vpc_linksv2_name to the link
-# key (default "default") and vpc_linkv2_subnet_type to public, private, or intra
-# (default "public"). Set its groups under api_gateway.vpc_links_v2 using that key.
+# key (default "default") and vpc_linkv2_subnet_type to private or intra
+# (default "private"). Set its groups under api_gateway.vpc_links_v2 using that key.
 # All three dependency flags default to false.
 #
 

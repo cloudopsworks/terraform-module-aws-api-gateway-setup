@@ -62,9 +62,8 @@ variables:
     order: 8
     description: "Subnet list exported by the VPC dependency for the V2 link."
     type: enum
-    default: "public"
+    default: "private"
     options:
-      - "public"
       - "private"
       - "intra"
     confirm: true

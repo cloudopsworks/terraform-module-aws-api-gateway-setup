@@ -28,6 +28,7 @@ HCL
 cat > "$fixture/network/main.tf" <<'HCL'
 output "vpc_id"          { value = "vpc-01111111111111111" }
 output "private_subnets" { value = ["subnet-01111111111111111"] }
+output "intra_subnets"   { value = ["subnet-03333333333333333"] }
 HCL
 tofu -chdir="$fixture/network" apply -auto-approve >/dev/null
 
@@ -129,7 +130,7 @@ terragrunt render --json --non-interactive | jq -e '
 cd "$fixture/api"
 terragrunt scaffold --no-hooks --non-interactive --root-file-name root.hcl \
   --var vpc_link_v2_enabled=true --var vpc_link_v2_path=../network \
-  --var vpc_linkv2_subnet_type=private --var vpc_linksv2_name=orders \
+  --var vpc_linksv2_name=orders \
   "git::file://$fixture/source//.?ref=HEAD"
 cat > inputs.yaml <<'YAML'
 api_gateway:
@@ -165,3 +166,20 @@ terragrunt render --json --non-interactive | jq -e '
 # Preserve an explicitly null entry for the module's input validation.
 echo 'vpc_links_v2: {orders: null}' >> inputs.yaml
 terragrunt render --json --non-interactive | jq -e '.inputs.vpc_links_v2 == {orders: null}'
+
+mkdir "$fixture/intra" "$fixture/public"
+cd "$fixture/intra"
+terragrunt scaffold --no-hooks --non-interactive --root-file-name root.hcl \
+  --var vpc_link_v2_enabled=true --var vpc_link_v2_path=../network \
+  --var vpc_linkv2_subnet_type=intra "git::file://$fixture/source//.?ref=HEAD"
+terragrunt render --json --non-interactive | jq -e '
+  .inputs.vpc_links_v2.default.subnet_ids == ["subnet-03333333333333333"]'
+
+cd "$fixture/public"
+if terragrunt scaffold --no-hooks --non-interactive --root-file-name root.hcl \
+  --var vpc_link_v2_enabled=true --var vpc_linkv2_subnet_type=public \
+  "git::file://$fixture/source//.?ref=HEAD" > "$fixture/public.log" 2>&1; then
+  echo "The V2 dependency scaffold accepted public subnets" >&2
+  exit 1
+fi
+grep -F "Value 'public' is not a valid value for variable 'vpc_linkv2_subnet_type'" "$fixture/public.log"

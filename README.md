@@ -103,7 +103,7 @@ Pass these options with `--var name=value` when creating the unit.
 | `acm_enabled`, `acm_path` | `false`, `../acm` | Reads the shared certificate ARN from the dependency output `acm_certificate_arn`. A domain can still supply its own certificate. |
 | `vpc_link_enabled`, `vpc_link_path` | `false`, `../vpc-link` | Reads the NLB dependency output `load_balancer_arn` for the legacy REST VPC link V1. |
 | `vpc_link_v2_enabled`, `vpc_link_v2_path` | `false`, `../vpc` | Reads `vpc_id` and the selected subnet output from a VPC unit for one named V2 link. |
-| `vpc_linksv2_name`, `vpc_linkv2_subnet_type` | `default`, `public` | Selects the link key and subnet family. Use `private`, `intra`, or `public` to read `private_subnets`, `intra_subnets`, or `public_subnets`. |
+| `vpc_linksv2_name`, `vpc_linkv2_subnet_type` | `default`, `private` | Selects the link key and subnet family. Use `private` to read `private_subnets` or `intra` to read `intra_subnets`. |
 
 Each dependency is independent. This example uses all three and selects the
 private subnets of `../vpc` for the `orders` V2 link. Dependency paths are
@@ -301,8 +301,8 @@ api_gateway: # (Optional) Preferred Terragrunt layout for API Gateway settings.
 # defaults to "../vpc-link".
 # Pass --var vpc_link_v2_enabled=true to take the VPC ID and subnets for one named
 # link from vpc_link_v2_path (default "../vpc"). Set vpc_linksv2_name to the link
-# key (default "default") and vpc_linkv2_subnet_type to public, private, or intra
-# (default "public"). Set its groups under api_gateway.vpc_links_v2 using that key.
+# key (default "default") and vpc_linkv2_subnet_type to private or intra
+# (default "private"). Set its groups under api_gateway.vpc_links_v2 using that key.
 # All three dependency flags default to false.
 #
 
